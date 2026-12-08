@@ -8,7 +8,7 @@
   "launch_handler": {"client_mode": ["navigate-existing", "auto"]},
   "handle_links": "preferred",
   "orientation": "portrait",
-  "background_color": "#d0aa86",
+  "background_color": "#fff9ed",
   "theme_color": "#f8f1e1",
   "icons": [
     {
