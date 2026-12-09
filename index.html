@@ -5769,7 +5769,7 @@ function notifyTurn(){
   if (document.hidden){
     document.title = "Your turn · House of Games";
     try{ if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker){
-      navigator.serviceWorker.ready.then(r=>r.showNotification("Your turn", {body:"It is your turn in room "+(S.code||""), icon:"logo-192.png", badge:"icon-192.png", tag:"turn", renotify:true, vibrate:[300,100,300,100,300], requireInteraction:true}));
+      navigator.serviceWorker.ready.then(r=>r.showNotification("Your turn", {body:"It is your turn in room "+(S.code||""), icon:"logo-192.png", badge:"logo-192.png", tag:"turn", renotify:true, vibrate:[300,100,300,100,300], requireInteraction:true}));
     } }catch(e){}
   }
 }
@@ -5796,7 +5796,7 @@ function gotChat(m){
       if (document.hidden){
         document.title = `(${S.unread}) New message · House of Games`;
         try{ if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker){
-          navigator.serviceWorker.ready.then(r=>r.showNotification(m.from+" sent a message", {body:String(m.text).slice(0,120), icon:"logo-192.png", badge:"icon-192.png", tag:"chat", renotify:true, vibrate:[120]}));
+          navigator.serviceWorker.ready.then(r=>r.showNotification(m.from+" sent a message", {body:String(m.text).slice(0,120), icon:"logo-192.png", badge:"logo-192.png", tag:"chat", renotify:true, vibrate:[120]}));
         } }catch(e){}
       } else chatFloat(m);
     }
