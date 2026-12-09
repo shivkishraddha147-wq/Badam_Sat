@@ -6,7 +6,7 @@
 <title>House of Games</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#f8f1e1">
-<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="icon" type="image/png" href="logo-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -5769,7 +5769,7 @@ function notifyTurn(){
   if (document.hidden){
     document.title = "Your turn · House of Games";
     try{ if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker){
-      navigator.serviceWorker.ready.then(r=>r.showNotification("Your turn", {body:"It is your turn in room "+(S.code||""), icon:"icon-192.png", badge:"icon-192.png", tag:"turn", renotify:true, vibrate:[300,100,300,100,300], requireInteraction:true}));
+      navigator.serviceWorker.ready.then(r=>r.showNotification("Your turn", {body:"It is your turn in room "+(S.code||""), icon:"logo-192.png", badge:"icon-192.png", tag:"turn", renotify:true, vibrate:[300,100,300,100,300], requireInteraction:true}));
     } }catch(e){}
   }
 }
@@ -5796,7 +5796,7 @@ function gotChat(m){
       if (document.hidden){
         document.title = `(${S.unread}) New message · House of Games`;
         try{ if ("Notification" in window && Notification.permission === "granted" && navigator.serviceWorker){
-          navigator.serviceWorker.ready.then(r=>r.showNotification(m.from+" sent a message", {body:String(m.text).slice(0,120), icon:"icon-192.png", badge:"icon-192.png", tag:"chat", renotify:true, vibrate:[120]}));
+          navigator.serviceWorker.ready.then(r=>r.showNotification(m.from+" sent a message", {body:String(m.text).slice(0,120), icon:"logo-192.png", badge:"icon-192.png", tag:"chat", renotify:true, vibrate:[120]}));
         } }catch(e){}
       } else chatFloat(m);
     }
@@ -5926,7 +5926,7 @@ function renderHome(){
   const tab = (GAME_INFO[S.gameType].cat||"card");
   const gt = S.gameType, info = GAME_INFO[gt];
   return `
-  <div class="hero"><img class="logo" src="icon-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>
+  <div class="hero"><img class="logo" src="logo-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>
     <p>Card and board games with friends. Private rooms, hidden hands, chat and reactions.</p></div>
   <div class="gtabs" role="tablist"><button data-tab="card" class="${tab==="card"?"on":""}">🃏 Card games</button><button data-tab="board" class="${tab==="board"?"on":""}">🎲 Board games</button><button data-tab="party" class="${tab==="party"?"on":""}">🎉 Party games</button></div>
   <div class="gtiles" role="tablist" aria-label="Choose a game">${Object.keys(GAME_INFO).filter(k=>(GAME_INFO[k].cat||"card")===tab).map(k=>`<button class="gtile ${k===gt?"on":""}" data-gt="${k}" role="tab"><b>${GAME_INFO[k].name}</b><small>${playersLabel(k)}</small></button>`).join("")}</div>
@@ -5964,7 +5964,7 @@ function renderSetup(){
       ${isBD(gt) ? `<div class="note">${(()=>{ const T = 52*([1,2,3].includes(S.targetN)?S.targetN:1); return `${n} players, ${T%n===0?`${T/n} cards each`:`${Math.floor(T/n)} or ${Math.ceil(T/n)} cards each`}. All cards are dealt every game.`; })()}</div>` : ""}`;
   } else opts = `<div class="note">${info.name} is played by exactly ${info.min} players.</div>`;
   return `
-  <div class="hero"><img class="logo" src="icon-192.png" alt="" width="72" height="72"><h1>${info.name}</h1><p>${info.tag}</p></div>
+  <div class="hero"><img class="logo" src="logo-192.png" alt="" width="72" height="72"><h1>${info.name}</h1><p>${info.tag}</p></div>
   <div class="panel">${opts}${pw}
     <button class="btn" id="createroom">Create room</button>
     <button class="btn ghost" id="setupback">Back</button>
