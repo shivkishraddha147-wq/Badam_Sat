@@ -1711,6 +1711,8 @@ function qrSVG(text, px){ const M = qrMatrix(text); if (!M) return ""; const n =
   M.forEach((r,y)=>r.forEach((c,x)=>{ if (c) d += `M${x+q} ${y+q}h1v1h-1z`; }));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n+q*2} ${n+q*2}" width="${px}" height="${px}" shape-rendering="crispEdges" role="img" aria-label="QR code to join the room"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`; }
 
+const FRC = (()=>{ try{ const u = new URL(location.href), f = (u.searchParams.get("f")||"").toUpperCase().replace(/[^A-Z0-9]/g,""); if (f.length !== 6) return null; u.searchParams.delete("f"); try{ history.replaceState(null, "", u.pathname + u.search); }catch(e){} return f; }catch(e){ return null; } })();
+if (FRC) lsSet("bs_fr", FRC);
 const INV = (()=>{ try{ const u = new URL(location.href), r = (u.searchParams.get("r")||"").toUpperCase().replace(/[^A-Z0-9]/g,""); if (r.length !== 5) return null; const o = {code:r, pw:u.searchParams.get("p")||""}; try{ history.replaceState(null, "", u.pathname); }catch(e){} return o; }catch(e){ return null; } })();
 function inviteLink(){ let base = location.origin + location.pathname.replace(/index\.html$/,""); return base + "?r=" + S.code + (S.pw ? "&p=" + encodeURIComponent(S.pw) : ""); }
 function inviteText(){ const k = S.V && S.V.kind, nm = GAME_INFO[k] ? GAME_INFO[k].name : "a game"; return `Join my ${nm} game on House of Games!\nRoom code: ${S.code}${S.pw ? "\nPassword: " + S.pw : ""}\n${inviteLink()}`; }
@@ -1720,6 +1722,7 @@ function inviteHTML(){
   return `<div class="panel invite"><b>Invite friends</b>
     <div class="actions" style="flex-wrap:wrap">
       <button class="btn small" data-inv="share">Share</button><button class="btn small" data-inv="wa" style="background:#1f9d55">WhatsApp</button><button class="btn small ghost" data-inv="copy">Copy link</button></div>
+    ${hgInviteList()}
     <details class="log" id="qrbox" ${S.qrOpen?"open":""}><summary>Show QR code</summary><div style="text-align:center;padding:10px 0">${qrSVG(link, 210)}<div class="note">Friends scan this with their phone camera. It opens the game and joins this room.</div></div></details></div>`;
 }
 function inviteAct(kind){
@@ -5919,10 +5922,11 @@ function hgAccountHTML(){
   if (!u) return `<div class="panel hgacc"><div class="note">Sign in to keep your game history and meet the same players again with your old scores.</div><button class="btn gold" id="hg-open">Sign in or create account</button></div>`;
   const nm = (window.HG.profile && window.HG.profile.name) || u.displayName || u.email || "Player";
   return `<div class="panel hgacc"><div class="row" style="align-items:center"><div><b>${esc(nm)}</b><div class="note">Signed in${u.email?" as "+esc(u.email):""}</div></div></div>
-    <div class="row"><button class="btn small" id="hg-hist">My games</button><button class="btn ghost small" id="hg-out">Sign out</button></div></div>`;
+    <div class="row"><button class="btn small" id="hg-friends">Friends${hgSoc().inc.length?` (${hgSoc().inc.length} new)`:""}</button><button class="btn small" id="hg-hist">My games</button><button class="btn ghost small" id="hg-out">Sign out</button></div></div>${hgInvBanner()}`;
 }
 const HGERR = {"auth/invalid-credential":"Wrong email or password.","auth/invalid-email":"That email address is not valid.","auth/email-already-in-use":"This email already has an account. Sign in instead.","auth/weak-password":"Use a password of at least 6 characters.","auth/user-not-found":"No account with this email.","auth/wrong-password":"Wrong email or password.","auth/too-many-requests":"Too many tries. Wait a few minutes.","auth/network-request-failed":"No internet connection.","auth/popup-closed-by-user":"","auth/cancelled-popup-request":"","auth/unauthorized-domain":"This website is not allowed yet in Firebase (Authorized domains)."};
 function hgSheet(){
+  if (S.hgOpen === "friends") return hgFriendsSheet();
   if (S.hgOpen === "hist"){
     const l = HGS.list;
     return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="My games"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>My games</h2>
@@ -5941,11 +5945,22 @@ function hgSheet(){
     <div class="row"><button class="btn ghost small" id="hg-toggle">${up?"I already have an account":"Create a new account"}</button>${up?"":`<button class="btn ghost small" id="hg-reset">Forgot password</button>`}</div>
     <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works.</div></div></div>`;
 }
-async function hgClick(id){
+async function hgClick(id, el){
   const HG = window.HG;
   if (id==="hg-open"){ if (!HG){ toast("Sign-in is not available right now. Check your connection."); return; } HGS.err=""; HGS.mode="in"; S.hgOpen="auth"; render(); return; }
   if (id==="hg-close" || id==="hg-close2"){ S.hgOpen = false; render(); return; }
   if (id==="hg-toggle"){ HGS.mode = HGS.mode==="up" ? "in" : "up"; HGS.err=""; render(); return; }
+  if (id==="hg-friends"){ S.hgOpen="friends"; render(); return; }
+  if (id==="hg-addf"){ const c = ($("#hg-fcode")||{}).value||""; hgAddFriend(c); return; }
+  if (id==="hg-acc"){ try{ await HG.acceptReq(el.dataset.pid); toast("Friend added."); }catch(e){ toast("Could not accept. Try again."); } return; }
+  if (id==="hg-rej" || id==="hg-rm"){ if (id==="hg-rm" && !confirm("Remove this friend?")) return; try{ await HG.removeFriend(el.dataset.pid); }catch(e){ toast("Could not remove. Try again."); } return; }
+  if (id==="hg-fcopy" || id==="hg-fshare"){ const t = hgFriendText(); if (id==="hg-fshare" && navigator.share){ navigator.share({title:"House of Games", text:t}).catch(()=>{}); return; } try{ await navigator.clipboard.writeText(t); }catch(e){ legacyCopy(t); } toast("Copied. Send it to your friend."); return; }
+  if (id==="hg-invjoin"){ const inv = (HG.invites||[]).find(x=>x.id===el.dataset.iid); if (!inv) return;
+    if (S.role){ toast("Leave your current room first."); return; }
+    if (typeof mqtt === "undefined"){ toast("Still loading the connection library. Try again in a moment."); return; }
+    const nm = (S.name || (HG.profile && HG.profile.name) || "Player").trim().slice(0,20);
+    S.name = nm; lsSet("bs_name", nm); S.pw = inv.pw || ""; HG.delInvite(inv.id).catch(()=>{}); startGuest(nm, String(inv.code).toUpperCase(), false); return; }
+  if (id==="hg-invno"){ HG.delInvite(el.dataset.iid).catch(()=>{}); return; }
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
   if (id==="hg-out"){ await HG.out(); toast("Signed out."); render(); return; }
   const run = async f => { HGS.busy = true; HGS.err = ""; render(); try{ await f(); S.hgOpen = false; }catch(e){ HGS.err = HGERR[e.code] != null ? HGERR[e.code] : "Could not sign in. Try again."; console.warn(e); } HGS.busy = false; render(); };
@@ -5958,9 +5973,77 @@ async function hgClick(id){
     return run(()=> HGS.mode==="up" ? HG.emailUp(em.trim(), pw, nm) : HG.emailIn(em.trim(), pw));
   }
 }
+
+/* ---- friends and room invites ---- */
+function hgSoc(){
+  const me = hgUid(), items = ((window.HG && window.HG.friends) || []).map(d=>{ const o = (d.members||[]).find(x=>x!==me); return {pid:d.pid, uid:o, name:((d.names||{})[o])||"Player", st:d.status, mine:d.from===me}; });
+  return { friends:items.filter(x=>x.st==="ok"), inc:items.filter(x=>x.st==="pending"&&!x.mine), out:items.filter(x=>x.st==="pending"&&x.mine) };
+}
+const hgFC = () => (window.HG && window.HG.profile && window.HG.profile.friendCode) || "";
+const hgFriendLink = () => location.origin + location.pathname.replace(/index\.html$/,"") + "?f=" + hgFC();
+const hgFriendText = () => `Add me on House of Games! My friend code: ${hgFC()}\n${hgFriendLink()}`;
+const hgFreshInv = () => ((window.HG && window.HG.invites) || []).filter(i=>Date.now() - (i.ts||0) < 15*60*1000);
+function hgInvBanner(){
+  return hgFreshInv().map(i=>{ const gi = GAME_INFO[i.kind];
+    return `<div class="panel invite"><b>${esc(i.fromName||"A friend")}</b> invited you to ${esc(gi?gi.name:"a game")}
+      <div class="row" style="gap:8px;margin-top:8px"><button class="btn small" id="hg-invjoin" data-iid="${esc(i.id)}">Join the room</button><button class="btn ghost small" id="hg-invno" data-iid="${esc(i.id)}">Dismiss</button></div></div>`; }).join("");
+}
+function hgFriendsSheet(){
+  const so = hgSoc(), fc = hgFC();
+  const row = (x,btns) => `<div class="hgrow" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b>${esc(x.name)}</b><span style="display:flex;gap:6px">${btns}</span></div>`;
+  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Friends"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Friends</h2>
+    <div class="panel"><div class="note">Your friend code</div><div class="bigcode" aria-label="Your friend code">${esc(fc||"…")}</div>
+      <div class="row" style="gap:8px"><button class="btn small" id="hg-fshare">Share</button><button class="btn ghost small" id="hg-fcopy">Copy</button></div>
+      ${fc?`<details class="log"><summary>Show QR code</summary><div style="text-align:center;padding:10px 0">${qrSVG(hgFriendLink(),200)}<div class="note">Your friend scans this with the phone camera. It opens the game and sends you a request.</div></div></details>`:""}</div>
+    <div class="panel"><label for="hg-fcode">Add a friend with their code</label><div class="row" style="gap:8px"><input id="hg-fcode" class="code" maxlength="6" placeholder="ABC123" autocomplete="off" style="flex:1"><button class="btn small" id="hg-addf">Add</button></div></div>
+    ${so.inc.length?`<h3>Requests for you</h3>${so.inc.map(x=>row(x,`<button class="btn small" id="hg-acc" data-pid="${esc(x.pid)}">Accept</button><button class="btn ghost small" id="hg-rej" data-pid="${esc(x.pid)}">Decline</button>`)).join("")}`:""}
+    <h3>My friends (${so.friends.length})</h3>
+    ${so.friends.length?so.friends.map(x=>row(x,`<button class="btn ghost small" id="hg-rm" data-pid="${esc(x.pid)}">Remove</button>`)).join(""):`<div class="note">No friends yet. Share your code or add theirs.</div>`}
+    ${so.out.length?`<h3>Waiting for them</h3>${so.out.map(x=>row(x,`<button class="btn ghost small" id="hg-rm" data-pid="${esc(x.pid)}">Cancel</button>`)).join("")}`:""}
+    <button class="btn" id="hg-close2">Done</button></div></div>`;
+}
+async function hgAddFriend(code){
+  const HG = window.HG; if (!HG || !HG.user){ toast("Sign in first."); return; }
+  code = String(code||"").replace(/[^A-Za-z0-9]/g,"").toUpperCase();
+  if (code.length !== 6){ toast("Friend codes have 6 characters."); return; }
+  if (code === hgFC()){ toast("That is your own code."); return; }
+  try{
+    const t = await HG.lookupCode(code);
+    if (!t){ toast("No player has this code."); return; }
+    const so = hgSoc(), f = so.friends.find(x=>x.uid===t.uid), o = so.out.find(x=>x.uid===t.uid), inc = so.inc.find(x=>x.uid===t.uid);
+    if (f){ toast(t.name + " is already your friend."); return; }
+    if (o){ toast("Request already sent to " + t.name + "."); return; }
+    if (inc){ await HG.acceptReq(inc.pid); toast("You and " + t.name + " are now friends."); return; }
+    await HG.sendRequest(t.uid, t.name); toast("Request sent to " + t.name + ".");
+    const i = $("#hg-fcode"); if (i) i.value = "";
+  }catch(e){ console.warn(e); toast("Could not add. Check the code and your connection."); }
+}
+const HGINV = {};   // friends already invited in this room
+async function hgInviteFriend(uid){
+  const HG = window.HG; if (!HG || !HG.user || !S.code) return;
+  const f = hgSoc().friends.find(x=>x.uid===uid); if (!f) return;
+  try{ await HG.sendInvite(uid, { fromName:(HG.profile&&HG.profile.name)||S.name||"A friend", code:S.code, pw:S.pw||"", kind:S.kind||(S.V&&S.V.kind)||"badam", ts:Date.now() });
+    HGINV[S.code+uid] = 1; toast("Invite sent to " + f.name + "."); render(); }
+  catch(e){ console.warn(e); toast("Could not send the invite."); }
+}
+function hgInviteList(){
+  const HG = window.HG; if (!HG || !HG.user || !S.code) return "";
+  const fr = hgSoc().friends; if (!fr.length) return "";
+  return `<div class="note" style="margin-top:8px">Invite a friend straight into this room</div><div class="actions" style="flex-wrap:wrap">${fr.map(f=>`<button class="btn small ${HGINV[S.code+f.uid]?"ghost":""}" data-finv="${esc(f.uid)}">${HGINV[S.code+f.uid]?"Invited: ":""}${esc(f.name)}</button>`).join("")}</div>`;
+}
+const HGSEEN = new Set();
+window.addEventListener("hg-social", ()=>{
+  hgFreshInv().forEach(i=>{ const k = i.id + ":" + i.ts; if (HGSEEN.has(k)) return; HGSEEN.add(k);
+    const gi = GAME_INFO[i.kind]; toast((i.fromName||"A friend") + " invited you to " + (gi?gi.name:"a game") + ".");
+    try{ if (CFG.vibrate && navigator.vibrate) navigator.vibrate([120,60,120]); }catch(e){}
+    try{ if (document.hidden && window.Notification && Notification.permission === "granted") new Notification("House of Games", {body:(i.fromName||"A friend") + " invited you to play " + (gi?gi.name:"a game"), icon:"logo-192.png"}); }catch(e){} });
+  if (!S.role || (S.V && !S.V.g) || S.hgOpen) render();
+});
 window.addEventListener("hg-auth", ()=>{
   const u = hgUser();
   if (u && window.HG.profile && window.HG.profile.name && !S.name){ S.name = window.HG.profile.name; lsSet("bs_name", S.name); }
+  if (!u && lsGet("bs_fr") && window.HG && !S.hgHint){ S.hgHint = 1; toast("Sign in to add your friend."); }
+  if (u){ const fr = lsGet("bs_fr"); if (fr && window.HG.profile && window.HG.profile.friendCode){ lsSet("bs_fr", null); setTimeout(()=>hgAddFriend(fr), 800); } }
   if (u && S.role === "host"){ const me = S.seats.find(x=>x.token===S.token); if (me){ me.uid = u.uid; } }
   render();
 });
@@ -6326,6 +6409,7 @@ document.addEventListener("click", e=>{
   if (el.dataset.lang){ CFG.lang = el.dataset.lang; saveCfg(); document.querySelectorAll(".rulebody").forEach(b=>{ const k = (b.querySelector(".rbody")||{}).dataset; if (k) b.innerHTML = rulesFor(k.kind); }); return; }
   if (el.dataset.face || el.dataset.back){ if (el.dataset.face) CFG.face = okF(el.dataset.face); if (el.dataset.back) CFG.back = (el.dataset.back==='custom' && !okImg(CFG.backImg)) ? CFG.back : okB(el.dataset.back); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.inv){ inviteAct(el.dataset.inv); return; }
+  if (el.dataset.finv){ hgInviteFriend(el.dataset.finv); return; }
   if (el.dataset.dice){ CFG.dice = okD(el.dataset.dice); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.size){ CFG.size = el.dataset.size; saveCfg(); render(); return; }
   if (id==="create" || id==="join"){
@@ -6347,7 +6431,7 @@ document.addEventListener("click", e=>{
   }
   else if (id==="setupback"){ S.setup = false; render(); }
   else if (id==="install"){ if (installPrompt){ installPrompt.prompt(); installPrompt = null; } }
-  else if (id && id.startsWith("hg-")) hgClick(id);
+  else if (id && id.startsWith("hg-")) hgClick(id, el);
   else if (id==="settings"){ closeEmo(); S.settingsOpen = true; sheetY = 0; render(); }
   else if (id==="closesettings" || id==="closesettings2"){ S.settingsOpen = false; render(); }
   else if (id==="start" || id==="startnow") act({t:"start"});
@@ -6443,13 +6527,36 @@ const firebaseConfig = {
       if (snap.exists()){ HG.profile = snap.data(); { const dn = (u.displayName||"").slice(0,20); if (!name && HG.profile.name && HG.profile.name.length === 14 && dn.length > 14 && dn.startsWith(HG.profile.name)){ HG.profile.name = dn; await F.setDoc(ref, {name:dn}, {merge:true}); } } if (name && name !== HG.profile.name){ HG.profile.name = name; await F.setDoc(ref, {name}, {merge:true}); } }
       else { HG.profile = { name: (name || u.displayName || (u.email||"Player").split("@")[0]).slice(0,20), email: u.email || "", created: Date.now() }; await F.setDoc(ref, HG.profile); }
     };
+    const CH = "ABCDFGJKLNPQRSTUVWXYZ23456789";
+    const ensureCode = async () => {
+      if (HG.profile && HG.profile.friendCode) return;
+      for (let t = 0; t < 6; t++){
+        const c = Array.from({length:6}, () => CH[Math.floor(Math.random()*CH.length)]).join("");
+        try{ await F.setDoc(F.doc(db, "codes", c), {uid:HG.user.uid, name:HG.profile.name}); await F.setDoc(F.doc(db, "users", HG.user.uid), {friendCode:c}, {merge:true}); HG.profile.friendCode = c; return; }catch(e){ if (t === 5) console.warn("friend code", e); }
+      }
+    };
+    const pid = (a, b) => a < b ? a + "_" + b : b + "_" + a;
+    HG.lookupCode = async c => { const d = await F.getDoc(F.doc(db, "codes", c)); return d.exists() ? d.data() : null; };
+    HG.sendRequest = (to, toName) => { const me = HG.user.uid; return F.setDoc(F.doc(db, "friends", pid(me, to)), {members:[me, to].sort(), names:{[me]:HG.profile.name, [to]:toName}, status:"pending", from:me, ts:Date.now()}); };
+    HG.acceptReq = id => F.updateDoc(F.doc(db, "friends", id), {status:"ok"});
+    HG.removeFriend = id => F.deleteDoc(F.doc(db, "friends", id));
+    HG.sendInvite = (to, rec) => F.setDoc(F.doc(db, "invites", HG.user.uid + "_" + to), Object.assign({from:HG.user.uid, to}, rec));
+    HG.delInvite = id => F.deleteDoc(F.doc(db, "invites", id));
+    let unsub = [];
+    const stopWatch = () => { unsub.forEach(f => { try{ f(); }catch(e){} }); unsub = []; HG.friends = []; HG.invites = []; };
+    const startWatch = () => {
+      stopWatch(); const me = HG.user.uid, fire = () => window.dispatchEvent(new Event("hg-social"));
+      unsub.push(F.onSnapshot(F.query(F.collection(db, "friends"), F.where("members", "array-contains", me)), sn => { HG.friends = sn.docs.map(d => Object.assign({pid:d.id}, d.data())); fire(); }, e => console.warn("friends", e)));
+      unsub.push(F.onSnapshot(F.query(F.collection(db, "invites"), F.where("to", "==", me)), sn => { HG.invites = sn.docs.map(d => Object.assign({id:d.id}, d.data())); fire(); }, e => console.warn("invites", e)));
+    };
+    HG.friends = []; HG.invites = [];
     HG.google = async () => {
       const prov = new A.GoogleAuthProvider();
       try{ await A.signInWithPopup(auth, prov); }
       catch(e){ if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") await A.signInWithRedirect(auth, prov); else throw e; }
     };
     HG.emailIn = (em, pw) => A.signInWithEmailAndPassword(auth, em, pw);
-    HG.emailUp = async (em, pw, name) => { const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); window.dispatchEvent(new Event("hg-auth")); };
+    HG.emailUp = async (em, pw, name) => { const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); };
     HG.reset = em => A.sendPasswordResetEmail(auth, em);
     HG.out = () => A.signOut(auth);
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
@@ -6458,7 +6565,8 @@ const firebaseConfig = {
     window.HG = HG;
     A.onAuthStateChanged(auth, async u => {
       HG.user = u; HG.profile = null;
-      if (u){ try{ await ensureProfile(u); }catch(e){ console.warn("profile", e); HG.profile = {name:u.displayName||""}; } }
+      stopWatch();
+      if (u){ try{ await ensureProfile(u); await ensureCode(); }catch(e){ console.warn("profile", e); HG.profile = HG.profile || {name:u.displayName||""}; } startWatch(); }
       window.dispatchEvent(new Event("hg-auth"));
     });
     window.dispatchEvent(new Event("hg-auth"));
