@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>House of Games</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -5919,14 +5923,14 @@ const HGS = { mode:"in", err:"", busy:false, list:null };
 function hgAccountHTML(){
   const u = hgUser();
   if (!window.HG && !HGS.failed) return "";
-  if (window.HG && !window.HG.ready) return lsGet("bs_signed") ? `<div class="panel hgacc"><div class="note">Checking your sign-in…</div></div>` : "";
+  if (window.HG && !window.HG.ready) return "";
   if (!u) return `<div class="panel hgacc"><div class="note">Sign in to keep your game history and meet the same players again with your old scores.</div><button class="btn gold" id="hg-open">Sign in or create account</button></div>`;
   return hgInvBanner();
 }
 const HGERR = {"auth/invalid-credential":"Wrong email or password.","auth/invalid-email":"That email address is not valid.","auth/email-already-in-use":"This email already has an account. Sign in instead.","auth/weak-password":"Use a password of at least 6 characters.","auth/user-not-found":"No account with this email.","auth/wrong-password":"Wrong email or password.","auth/too-many-requests":"Too many tries. Wait a few minutes.","auth/network-request-failed":"No internet connection.","auth/popup-closed-by-user":"","auth/cancelled-popup-request":"","auth/unauthorized-domain":"This website is not allowed yet in Firebase (Authorized domains)."};
 
 function hgMenuBtn(){
-  if (!hgUser()) return "";
+  if (!hgUser() && !(lsGet("bs_signed") && !(window.HG && window.HG.ready))) return "";
   const dot = hgSoc().inc.length || hgFreshInv().length;
   return `<div class="hgbar"><button class="hgmenu" id="hg-menu" aria-label="Account menu"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${dot?`<i class="hgdot"></i>`:""}</button></div>`;
 }
@@ -5989,7 +5993,7 @@ async function hgClick(id, el){
     S.name = nm; lsSet("bs_name", nm); S.pw = inv.pw || ""; HG.delInvite(inv.id).catch(()=>{}); startGuest(nm, String(inv.code).toUpperCase(), false); return; }
   if (id==="hg-invno"){ HG.delInvite(el.dataset.iid).catch(()=>{}); return; }
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
-  if (id==="hg-menu"){ S.hgOpen = "menu"; render(); return; }
+  if (id==="hg-menu"){ if (!hgUser()){ toast("Loading your account…"); return; } S.hgOpen = "menu"; render(); return; }
   if (id==="hg-out"){ S.hgOpen = false; await HG.out(); toast("Signed out."); render(); return; }
   if (id==="hg-savename"){ const v = (($("#hg-newname")||{}).value||"").trim().slice(0,20); if (!v){ toast("Enter a name."); return; }
     try{ await HG.setName(v); S.name = v; lsSet("bs_name", v); toast("Name saved."); render(); }catch(e){ console.warn(e); toast("Could not save the name."); } return; }
@@ -6560,8 +6564,11 @@ const firebaseConfig = {
 };
 (async () => {
   try {
-    const [{initializeApp}, A, F] = await Promise.all([import(FB+"firebase-app.js"), import(FB+"firebase-auth.js"), import(FB+"firebase-firestore.js")]);
-    const app = initializeApp(firebaseConfig), auth = A.initializeAuth(app, {persistence:[A.indexedDBLocalPersistence, A.browserLocalPersistence], popupRedirectResolver:A.browserPopupRedirectResolver}), db = F.getFirestore(app);
+    let F = null, db = null;
+    const fsImport = import(FB+"firebase-firestore.js");   // the big part loads in the background
+    const [{initializeApp}, A] = await Promise.all([import(FB+"firebase-app.js"), import(FB+"firebase-auth.js")]);
+    const app = initializeApp(firebaseConfig), auth = A.initializeAuth(app, {persistence:[A.indexedDBLocalPersistence, A.browserLocalPersistence], popupRedirectResolver:A.browserPopupRedirectResolver});
+    const fsReady = fsImport.then(m => { F = m; db = F.getFirestore(app); });
     try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
     const HG = { user:null, profile:null, ready:false };
     const mcol = () => F.collection(db, "users", HG.user.uid, "matches");
@@ -6599,9 +6606,9 @@ const firebaseConfig = {
       catch(e){ if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") await A.signInWithRedirect(auth, prov); else throw e; }
     };
     HG.emailIn = (em, pw) => A.signInWithEmailAndPassword(auth, em, pw);
-    HG.emailUp = async (em, pw, name) => { const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); };
+    HG.emailUp = async (em, pw, name) => { await fsReady; const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); };
     HG.reset = em => A.sendPasswordResetEmail(auth, em);
-    HG.setName = async name => { const u = auth.currentUser; await A.updateProfile(u, {displayName:name}); await F.setDoc(F.doc(db, "users", u.uid), {name}, {merge:true}); HG.profile.name = name; if (HG.profile.friendCode){ try{ await F.setDoc(F.doc(db, "codes", HG.profile.friendCode), {uid:u.uid, name}); }catch(e){} } };
+    HG.setName = async name => { const u = auth.currentUser; await A.updateProfile(u, {displayName:name}); await F.setDoc(F.doc(db, "users", u.uid), {name}, {merge:true}); HG.profile.name = name; cacheProf(); if (HG.profile.friendCode){ try{ await F.setDoc(F.doc(db, "codes", HG.profile.friendCode), {uid:u.uid, name}); }catch(e){} } };
     const delAll = async q => { const sn = await F.getDocs(q); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); };
     HG.deleteHistory = () => delAll(mcol());
     HG.deleteAccount = async pw => {
@@ -6621,14 +6628,23 @@ const firebaseConfig = {
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
     HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);
     HG.recent = async n => (await F.getDocs(F.query(mcol(), F.orderBy("ts","desc"), F.limit(n)))).docs.map(d=>d.data());
+    ["lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
     window.HG = HG;
+    const cacheProf = () => { try{ if (HG.user && HG.profile) localStorage.setItem("bs_prof", JSON.stringify({uid:HG.user.uid, p:HG.profile})); }catch(e){} };
     A.onAuthStateChanged(auth, async u => {
+      stopWatch();
       HG.user = u; HG.profile = null;
       try{ localStorage.setItem("bs_signed", u ? "1" : ""); }catch(e){}
-      stopWatch();
-      if (u){ try{ await ensureProfile(u); await ensureCode(); }catch(e){ console.warn("profile", e); HG.profile = HG.profile || {name:u.displayName||""}; } startWatch(); }
+      if (u){   // show the app straight away with the saved profile, then refresh it in the background
+        try{ const c = JSON.parse(localStorage.getItem("bs_prof")||"null"); if (c && c.uid === u.uid) HG.profile = c.p; }catch(e){}
+        if (!HG.profile) HG.profile = {name:(u.displayName||"").slice(0,20)};
+      }
       HG.ready = true;
       window.dispatchEvent(new Event("hg-auth"));
+      if (u){
+        try{ await fsReady; await ensureProfile(u); await ensureCode(); cacheProf(); }catch(e){ console.warn("profile", e); }
+        if (HG.user && HG.user.uid === u.uid){ startWatch(); window.dispatchEvent(new Event("hg-auth")); }
+      }
     });
   } catch(e){ console.warn("Firebase unavailable", e); }
 })();
