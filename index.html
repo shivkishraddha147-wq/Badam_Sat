@@ -5919,6 +5919,7 @@ const HGS = { mode:"in", err:"", busy:false, list:null };
 function hgAccountHTML(){
   const u = hgUser();
   if (!window.HG && !HGS.failed) return "";
+  if (window.HG && !window.HG.ready) return lsGet("bs_signed") ? `<div class="panel hgacc"><div class="note">Checking your sign-in…</div></div>` : "";
   if (!u) return `<div class="panel hgacc"><div class="note">Sign in to keep your game history and meet the same players again with your old scores.</div><button class="btn gold" id="hg-open">Sign in or create account</button></div>`;
   const nm = (window.HG.profile && window.HG.profile.name) || u.displayName || u.email || "Player";
   return `<div class="panel hgacc"><div class="row" style="align-items:center"><div><b>${esc(nm)}</b><div class="note">Signed in${u.email?" as "+esc(u.email):""}</div></div></div>
@@ -6519,8 +6520,9 @@ const firebaseConfig = {
 (async () => {
   try {
     const [{initializeApp}, A, F] = await Promise.all([import(FB+"firebase-app.js"), import(FB+"firebase-auth.js"), import(FB+"firebase-firestore.js")]);
-    const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
-    const HG = { user:null, profile:null };
+    const app = initializeApp(firebaseConfig), auth = A.initializeAuth(app, {persistence:[A.indexedDBLocalPersistence, A.browserLocalPersistence], popupRedirectResolver:A.browserPopupRedirectResolver}), db = F.getFirestore(app);
+    try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+    const HG = { user:null, profile:null, ready:false };
     const mcol = () => F.collection(db, "users", HG.user.uid, "matches");
     const ensureProfile = async (u, name) => {
       const ref = F.doc(db, "users", u.uid), snap = await F.getDoc(ref);
@@ -6565,11 +6567,12 @@ const firebaseConfig = {
     window.HG = HG;
     A.onAuthStateChanged(auth, async u => {
       HG.user = u; HG.profile = null;
+      try{ localStorage.setItem("bs_signed", u ? "1" : ""); }catch(e){}
       stopWatch();
       if (u){ try{ await ensureProfile(u); await ensureCode(); }catch(e){ console.warn("profile", e); HG.profile = HG.profile || {name:u.displayName||""}; } startWatch(); }
+      HG.ready = true;
       window.dispatchEvent(new Event("hg-auth"));
     });
-    window.dispatchEvent(new Event("hg-auth"));
   } catch(e){ console.warn("Firebase unavailable", e); }
 })();
 </script>
