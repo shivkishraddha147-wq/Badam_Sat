@@ -2539,7 +2539,7 @@ function fqRender(V){
   return shell(V,"Funny Cards",`<span class="chip">Game <b>${g.round}</b></span><span class="chip">${g.decks} deck${g.decks===1?"":"s"}</span>`, body, dock);
 }
 GAMES.funnyq = { newGame:(pl,o)=>fqNew(pl,1,pl.map(()=>0),Math.min(3,Math.max(1,(o&&o.target)||1))), act:fqAct, view:fqView, render:fqRender, overlay:pzOverlay, scores:V=>simpleScores(V,["Player","Answered","Skipped"], ids(V.g.players.length).sort((a,b)=>V.g.done[b]-V.g.done[a]).map((i,k)=>({lead:k===0&&V.g.done[i]>0,cells:[esc(V.g.players[i].name)+(i===V.me?" (you)":""),V.g.done[i],V.g.skips[i]]}))) };
-GAME_INFO.funnyq = {name:"Funny Cards", min:2, max:8, teams:false, cat:"party", decks:1, tag:"Draw a card, answer a funny question. 52 cards, 52 different questions from 2,095. 1 to 3 decks."};
+GAME_INFO.funnyq = {name:"Funny Cards", min:2, max:8, teams:false, cat:"party", decks:1, tag:"Draw a card, answer a funny question. 52 cards, 52 different questions. 1 to 3 decks."};
 
 /* ================= Imposter ================= */
 function impNew(pl, round, pts){
@@ -4853,11 +4853,11 @@ RULES_HI.donkey = `
 <h4>चार एक जैसे पत्ते</h4><ul><li>जिसके पास सबसे पहले एक ही नंबर के चारों पत्ते आ जाएँ, उसे बड़ा <b>TAP</b> बटन मिलता है। जितनी जल्दी हो सके दबाएँ।</li><li>जब कोई टैप करता है तो बाकी सबको चेतावनी मिलती है और उन्हें भी टैप करना है। <b>सबसे आख़िर में टैप करने वाले</b> को D-O-N-K-E-Y का एक अक्षर मिलता है। समय निकल जाए तो जिसने टैप नहीं किया उन सबको अक्षर मिलता है।</li><li>जिसका DONKEY पूरा हो जाए वह गधा है और बाकी सब जीतते हैं।</li></ul>`;
 RULES.funnyq = `
 <h4>How it works</h4><p>Each turn a random card is drawn for the player whose turn it is, and the card shows a funny question. Answer it out loud (or in chat), then tap <b>Answered</b> to reveal the next card for the next player.</p>
-<h4>The deck</h4><ul><li>52 cards, with 1 to 3 decks. Every single card has its own different question, so a question never repeats in a game, even with 3 decks. There are 2,095 funny questions in total, in 70 themes, and two questions from the same theme never come one after another.</li><li>Each card shows the theme of its question, such as food and travel, dating, or work and school.</li><li>Later games bring questions you have not seen before first. The order is always shuffled.</li></ul>
+<h4>The deck</h4><ul><li>52 cards, with 1 to 3 decks. Every single card has its own different question, so a question never repeats in a game, even with 3 decks. Two questions from the same theme never come one after another.</li><li>Each card shows the theme of its question, such as food and travel, dating, or work and school.</li><li>Later games bring questions you have not seen before first. The order is always shuffled.</li></ul>
 <h4>Skipping</h4><p>You can skip a card (it counts as chickening out), and anyone can skip a player who has gone away.</p>`;
 RULES_HI.funnyq = `
 <h4>कैसे खेलें</h4><p>हर बारी पर जिस खिलाड़ी की बारी है उसके लिए एक रैंडम पत्ता निकलता है और उस पर एक मज़ेदार सवाल आता है। जवाब ज़ोर से बोलें (या चैट में लिखें), फिर <b>Answered</b> दबाएँ, अगले खिलाड़ी का अगला पत्ता खुलेगा।</p>
-<h4>गड्डी</h4><ul><li>52 पत्ते, 1 से 3 गड्डी। हर पत्ते का अपना अलग सवाल है, इसलिए 3 गड्डी में भी एक गेम में कोई सवाल दोबारा नहीं आता। कुल 2,095 मज़ेदार सवाल हैं, 70 विषयों में, और एक ही विषय के दो सवाल लगातार नहीं आते।</li><li>हर पत्ते पर उसके सवाल का विषय लिखा होता है।</li><li>अगले गेम में पहले वे सवाल आते हैं जो आपने अभी तक नहीं देखे। क्रम हमेशा फेंटा हुआ होता है।</li></ul>
+<h4>गड्डी</h4><ul><li>52 पत्ते, 1 से 3 गड्डी। हर पत्ते का अपना अलग सवाल है, इसलिए 3 गड्डी में भी एक गेम में कोई सवाल दोबारा नहीं आता। एक ही विषय के दो सवाल लगातार नहीं आते।</li><li>हर पत्ते पर उसके सवाल का विषय लिखा होता है।</li><li>अगले गेम में पहले वे सवाल आते हैं जो आपने अभी तक नहीं देखे। क्रम हमेशा फेंटा हुआ होता है।</li></ul>
 <h4>छोड़ना</h4><p>आप पत्ता छोड़ सकते हैं (इसे डरपोक गिना जाता है), और कोई भी खिलाड़ी दूर गए हुए खिलाड़ी की बारी छोड़ सकता है।</p>`;
 RULES.imposter = `
 <h4>Setup</h4><p>3 to 8 players. Everyone is shown the same secret word and its category, except one random player, the <b>imposter</b>, who only sees the category. There are over 2,400 secret words in 46 categories (food, Bollywood, cricketers, cities, cartoons, gadgets and more), and a word does not repeat until you have seen them all.</p>
@@ -4901,16 +4901,16 @@ RULES_HI.draw = `
 <h4>अंक</h4><p>पहले सही जवाब वाले को 10 अंक और तेज़ी का बोनस, और चित्रकार को 5 अंक। समय 80 सेकंड है। शब्द में कितने अक्षर हैं यह बिंदुओं से दिखता है।</p>`;
 RULES.truthdare = `
 <h4>How to play</h4><p>On your turn choose <b>Truth</b>, <b>Dare</b> or <b>Surprise me</b>. A funny prompt appears. Answer the truth honestly, or do the dare in front of everyone, then tap Done.</p>
-<h4>Chickening out</h4><p>You can chicken out, but it is counted on the scoreboard. There are 500 truths and 495 dares, they do not repeat in a game, and later games bring unseen ones first.</p>`;
+<h4>Chickening out</h4><p>You can chicken out, but it is counted on the scoreboard. They do not repeat in a game, and later games bring unseen ones first.</p>`;
 RULES_HI.truthdare = `
 <h4>कैसे खेलें</h4><p>अपनी बारी पर <b>Truth</b>, <b>Dare</b> या <b>Surprise me</b> चुनें। एक मज़ेदार सवाल या काम आएगा। सच का जवाब ईमानदारी से दें, या डेयर सबके सामने करें, फिर Done दबाएँ।</p>
-<h4>डरपोक बनना</h4><p>आप पीछे हट सकते हैं, पर स्कोरबोर्ड पर इसकी गिनती होती है। कुल 500 Truth और 495 Dare हैं। एक गेम में सवाल दोहराए नहीं जाते, और अगले गेम में पहले नए सवाल आते हैं।</p>`;
+<h4>डरपोक बनना</h4><p>आप पीछे हट सकते हैं, पर स्कोरबोर्ड पर इसकी गिनती होती है। एक गेम में सवाल दोहराए नहीं जाते, और अगले गेम में पहले नए सवाल आते हैं।</p>`;
 RULES.nhie = `
 <h4>How to play</h4><p>A statement such as "Never have I ever fallen asleep in class" appears. Everyone secretly taps <b>I have</b> or <b>Never</b> within 40 seconds. Then the answers are revealed together.</p>
-<h4>Scoring</h4><p>Each "I have" adds one confession to your tally. There is no winner, just stories. There are 1,489 statements in 50 themes. They do not repeat in a game, and two from the same theme never come one after another.</p>`;
+<h4>Scoring</h4><p>Each "I have" adds one confession to your tally. There is no winner, just stories. They do not repeat in a game, and two from the same theme never come one after another.</p>`;
 RULES_HI.nhie = `
 <h4>कैसे खेलें</h4><p>एक बयान आता है, जैसे "मैंने कभी क्लास में सोया नहीं"। सब 40 सेकंड में चुपचाप <b>I have</b> या <b>Never</b> दबाते हैं। फिर सबके जवाब एक साथ खुलते हैं।</p>
-<h4>अंक</h4><p>हर "I have" से आपके खाते में एक कबूलनामा जुड़ता है। कोई विजेता नहीं, बस किस्से। कुल 1,489 बयान हैं, 50 विषयों में, और एक गेम में कोई बयान दोहराया नहीं जाता।</p>`;
+<h4>अंक</h4><p>हर "I have" से आपके खाते में एक कबूलनामा जुड़ता है। कोई विजेता नहीं, बस किस्से। एक गेम में कोई बयान दोहराया नहीं जाता, और एक ही विषय के दो बयान लगातार नहीं आते।</p>`;
 
 function pzSend(el){
   const V = S.V; if (!V || !V.g) return; const m = {t:"ga", a:el.dataset.pa}; if (el.dataset.k != null) m.k = Number(el.dataset.k);
