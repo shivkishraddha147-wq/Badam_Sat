@@ -199,7 +199,7 @@ details.log[open] summary::after{content:"Hide"}
 .logl div:first-child{color:var(--ink);font-weight:500}
 
 /* sheets */
-.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
+.hgbar{display:flex;justify-content:flex-end;height:0;position:relative;z-index:3}.hgmenu{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink,#2b2218);display:flex;align-items:center;justify-content:center;padding:0;margin-top:4px}.hgdot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:#d33a2f;border:2px solid var(--panel)}.hgmenulist{display:grid;gap:8px;margin:12px 0}.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
 .veil{position:fixed;inset:0;background:rgba(43,34,24,.55);display:flex;align-items:flex-end;justify-content:center;z-index:40}
 .sheet{width:100%;max-width:560px;max-height:92%;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 16px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -5921,12 +5921,38 @@ function hgAccountHTML(){
   if (!window.HG && !HGS.failed) return "";
   if (window.HG && !window.HG.ready) return lsGet("bs_signed") ? `<div class="panel hgacc"><div class="note">Checking your sign-in…</div></div>` : "";
   if (!u) return `<div class="panel hgacc"><div class="note">Sign in to keep your game history and meet the same players again with your old scores.</div><button class="btn gold" id="hg-open">Sign in or create account</button></div>`;
-  const nm = (window.HG.profile && window.HG.profile.name) || u.displayName || u.email || "Player";
-  return `<div class="panel hgacc"><div class="row" style="align-items:center"><div><b>${esc(nm)}</b><div class="note">Signed in${u.email?" as "+esc(u.email):""}</div></div></div>
-    <div class="row"><button class="btn small" id="hg-friends">Friends${hgSoc().inc.length?` (${hgSoc().inc.length} new)`:""}</button><button class="btn small" id="hg-hist">My games</button><button class="btn ghost small" id="hg-out">Sign out</button></div></div>${hgInvBanner()}`;
+  return hgInvBanner();
 }
 const HGERR = {"auth/invalid-credential":"Wrong email or password.","auth/invalid-email":"That email address is not valid.","auth/email-already-in-use":"This email already has an account. Sign in instead.","auth/weak-password":"Use a password of at least 6 characters.","auth/user-not-found":"No account with this email.","auth/wrong-password":"Wrong email or password.","auth/too-many-requests":"Too many tries. Wait a few minutes.","auth/network-request-failed":"No internet connection.","auth/popup-closed-by-user":"","auth/cancelled-popup-request":"","auth/unauthorized-domain":"This website is not allowed yet in Firebase (Authorized domains)."};
+
+function hgMenuBtn(){
+  if (!hgUser()) return "";
+  const dot = hgSoc().inc.length || hgFreshInv().length;
+  return `<div class="hgbar"><button class="hgmenu" id="hg-menu" aria-label="Account menu"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${dot?`<i class="hgdot"></i>`:""}</button></div>`;
+}
+function hgMenuSheet(){
+  const u = hgUser(), p = (window.HG && window.HG.profile) || {}, prov = (u.providerData||[]).map(x=>x.providerId);
+  const google = prov.includes("google.com"), pwd = prov.includes("password");
+  const nm = p.name || u.displayName || "Player", n = hgSoc().inc.length;
+  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Account"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Account</h2>
+    <details class="log" open><summary>Profile details</summary>
+      <div class="hgrow"><small>Name</small><div class="row" style="gap:8px"><input id="hg-newname" maxlength="20" value="${esc(nm)}" autocomplete="nickname" style="flex:1"><button class="btn small" id="hg-savename">Save</button></div></div>
+      <div class="hgrow"><small>Email</small><div>${esc(u.email||"Not set")}</div></div>
+      <div class="hgrow"><small>Sign-in method</small><div>${[google?"Google":"", pwd?"Email and password":""].filter(Boolean).join(", ")||"Account"}</div></div>
+      <div class="hgrow"><small>Friend code</small><div><b>${esc(p.friendCode||"…")}</b></div></div>
+    </details>
+    <div class="hgmenulist">
+      <button class="btn" id="hg-friends">Friends${n?` (${n} new)`:""}</button>
+      <button class="btn" id="hg-hist">My games</button>
+      ${pwd?`<button class="btn ghost" id="hg-pwreset">Change password (email link)</button>`:`<div class="note">You sign in with Google, so your password is managed by Google.</div>`}
+      <button class="btn ghost" id="hg-clearhist">Delete my game history</button>
+      <button class="btn ghost" id="hg-out">Sign out</button>
+      <button class="btn ghost" id="hg-delacc" style="color:#b3261e;border-color:#b3261e">Delete my account</button>
+    </div>
+    <div class="note">Deleting your account removes your profile, friends, friend code and game history for good.</div></div></div>`;
+}
 function hgSheet(){
+  if (S.hgOpen === "menu") return hgMenuSheet();
   if (S.hgOpen === "friends") return hgFriendsSheet();
   if (S.hgOpen === "hist"){
     const l = HGS.list;
@@ -5963,7 +5989,21 @@ async function hgClick(id, el){
     S.name = nm; lsSet("bs_name", nm); S.pw = inv.pw || ""; HG.delInvite(inv.id).catch(()=>{}); startGuest(nm, String(inv.code).toUpperCase(), false); return; }
   if (id==="hg-invno"){ HG.delInvite(el.dataset.iid).catch(()=>{}); return; }
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
-  if (id==="hg-out"){ await HG.out(); toast("Signed out."); render(); return; }
+  if (id==="hg-menu"){ S.hgOpen = "menu"; render(); return; }
+  if (id==="hg-out"){ S.hgOpen = false; await HG.out(); toast("Signed out."); render(); return; }
+  if (id==="hg-savename"){ const v = (($("#hg-newname")||{}).value||"").trim().slice(0,20); if (!v){ toast("Enter a name."); return; }
+    try{ await HG.setName(v); S.name = v; lsSet("bs_name", v); toast("Name saved."); render(); }catch(e){ console.warn(e); toast("Could not save the name."); } return; }
+  if (id==="hg-pwreset"){ try{ await HG.reset(HG.user.email); toast("We emailed you a link to set a new password."); }catch(e){ toast("Could not send the email."); } return; }
+  if (id==="hg-clearhist"){ if (!confirm("Delete all your saved games and scores? This cannot be undone.")) return;
+    try{ await HG.deleteHistory(); for (const k in HGP) delete HGP[k]; HGW.rec = null; toast("Game history deleted."); }catch(e){ toast("Could not delete. Try again."); } return; }
+  if (id==="hg-delacc"){
+    if (!confirm("Delete your account? Your profile, friends and game history will be removed for good.")) return;
+    if ((prompt("Type DELETE to confirm.")||"").trim().toUpperCase() !== "DELETE"){ toast("Cancelled."); return; }
+    const prov = (HG.user.providerData||[]).map(x=>x.providerId); let pw = "";
+    if (!prov.includes("google.com") && prov.includes("password")){ pw = prompt("Enter your password to confirm."); if (!pw){ toast("Cancelled."); return; } }
+    try{ toast("Deleting…"); await HG.deleteAccount(pw); S.hgOpen = false; toast("Your account was deleted."); render(); }
+    catch(e){ console.warn(e); toast(e.code==="auth/wrong-password"||e.code==="auth/invalid-credential" ? "Wrong password." : e.code==="auth/popup-closed-by-user" ? "Cancelled." : "Could not delete the account. Sign in again and retry."); }
+    return; }
   const run = async f => { HGS.busy = true; HGS.err = ""; render(); try{ await f(); S.hgOpen = false; }catch(e){ HGS.err = HGERR[e.code] != null ? HGERR[e.code] : "Could not sign in. Try again."; console.warn(e); } HGS.busy = false; render(); };
   if (id==="hg-google") return run(()=>HG.google());
   const em = ($("#hg-email")||{}).value||"", pw = ($("#hg-pass")||{}).value||"", nm = (($("#hg-name")||{}).value||"").trim();
@@ -6054,6 +6094,7 @@ function renderHome(){
   const tab = (GAME_INFO[S.gameType].cat||"card");
   const gt = S.gameType, info = GAME_INFO[gt];
   return `
+  ${hgMenuBtn()}
   <div class="hero"><img class="logo" src="logo-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>
     <p>Card and board games with friends. Private rooms, hidden hands, chat and reactions.</p></div>
   ${hgAccountHTML()}
@@ -6560,6 +6601,22 @@ const firebaseConfig = {
     HG.emailIn = (em, pw) => A.signInWithEmailAndPassword(auth, em, pw);
     HG.emailUp = async (em, pw, name) => { const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); };
     HG.reset = em => A.sendPasswordResetEmail(auth, em);
+    HG.setName = async name => { const u = auth.currentUser; await A.updateProfile(u, {displayName:name}); await F.setDoc(F.doc(db, "users", u.uid), {name}, {merge:true}); HG.profile.name = name; if (HG.profile.friendCode){ try{ await F.setDoc(F.doc(db, "codes", HG.profile.friendCode), {uid:u.uid, name}); }catch(e){} } };
+    const delAll = async q => { const sn = await F.getDocs(q); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); };
+    HG.deleteHistory = () => delAll(mcol());
+    HG.deleteAccount = async pw => {
+      const u = auth.currentUser, prov = u.providerData.map(x => x.providerId), me = u.uid;
+      if (prov.includes("google.com")) await A.reauthenticateWithPopup(u, new A.GoogleAuthProvider());
+      else if (prov.includes("password")) await A.reauthenticateWithCredential(u, A.EmailAuthProvider.credential(u.email, pw));
+      stopWatch();
+      await delAll(F.collection(db, "users", me, "matches"));
+      await delAll(F.query(F.collection(db, "friends"), F.where("members", "array-contains", me)));
+      await delAll(F.query(F.collection(db, "invites"), F.where("to", "==", me)));
+      await delAll(F.query(F.collection(db, "invites"), F.where("from", "==", me)));
+      if (HG.profile && HG.profile.friendCode) await F.deleteDoc(F.doc(db, "codes", HG.profile.friendCode));
+      await F.deleteDoc(F.doc(db, "users", me));
+      await A.deleteUser(u);
+    };
     HG.out = () => A.signOut(auth);
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
     HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);

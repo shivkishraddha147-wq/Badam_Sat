@@ -17,6 +17,8 @@ service cloud.firestore {
     match /codes/{code} {
       allow get: if signedIn();
       allow create: if signedIn() && request.resource.data.uid == request.auth.uid && code.size() == 6;
+      allow update: if signedIn() && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // Friend requests: one document per pair. Only the other person can accept. Either can remove.
