@@ -5017,7 +5017,7 @@ const S = {
   selected:null, scoresOpen:false, dismissed:0, chatOpen:false, aliveTimer:null, helloTimer:null
 };
 const base = () => TOPIC + "/" + S.code;
-const brokerOf = code => BROKERS.find(b=>b.c===code[0]);
+const brokerOf = code => { const c = String((code||"")[0]||"").toUpperCase(); const old = BROKERS.find(b=>b.c===c); if (old) return old; const i = ALPHA.indexOf(c); return i < 0 ? undefined : BROKERS[i % BROKERS.length]; };   // old codes start with E, H or M; new ones start with any letter that maps to a relay
 function mqOpts(extra){
   return Object.assign({clientId:"bs_"+newToken().slice(0,10), clean:true, reconnectPeriod:2000, connectTimeout:8000, keepalive:30, protocolVersion:4}, extra||{});
 }
@@ -5168,7 +5168,7 @@ function startHost(name, opt){
     { const me = S.seats.find(x=>x.token===S.token); if (me && hgUid()) me.uid = hgUid(); }
   } else {
     const b = BROKERS[(opt.attempt||0) % BROKERS.length];
-    S.code = b.c + Array.from({length:4},()=>ALPHA[rand(ALPHA.length)]).join("");
+    const bi = BROKERS.indexOf(b), first = ALPHA.split("").filter((_,i)=>i%BROKERS.length===bi); S.code = first[rand(first.length)] + Array.from({length:4},()=>ALPHA[rand(ALPHA.length)]).join("");
     S.kind = GAME_INFO[opt.kind] ? opt.kind : "badam"; S.target = opt.target || 5; { const gi = GAME_INFO[S.kind]; S.max = gi.min===gi.max ? gi.max : Math.min(gi.max, Math.max(gi.min, opt.max || 4)); } S.penalty = S.kind==="satte" ? 5 : 0; S.G = null; S.seq = 0; S.chat = [];
     S.sid = null; S.seats = [{token:S.token,name,uid:hgUid(),online:true,host:true,last:0,sty:mySty(),team:TEAMED(S.kind)?0:undefined}];
   }
@@ -5238,7 +5238,7 @@ function hostGot(m){
   if (m.t === "bye"){ const sb = seatOf(tok); if (sb && sb.token!==S.token){ sb.online = false; broadcast(); } return; }
   if (m.t === "sync"){ const i0 = S.seats.findIndex(x=>x.token===tok); if (i0 >= 0) toSeat(tok,{t:"view",v:viewFor(i0)}); return; }
   if (m.t === "hello"){
-    const name = String(m.name||"Player").slice(0,14) || "Player";
+    const name = String(m.name||"Player").slice(0,20) || "Player";
     let s = seatOf(tok);
     if (!s && S.G){
       // lost their device token: let them take back an offline seat by using the same name
@@ -5879,7 +5879,7 @@ function hgWatch(V){
   const sig = JSON.stringify([V.sid, st.gv, st.vals, st.round]);
   if (sig === HGW.sig) return;
   HGW.sig = sig;
-  HGW.rec = { sid: V.sid + "-" + st.gv, kind: V.kind, key: hgKey(V.seats), players: V.seats.map(s=>({n:String(s.name).slice(0,14), u:s.uid||""})),
+  HGW.rec = { sid: V.sid + "-" + st.gv, kind: V.kind, key: hgKey(V.seats), players: V.seats.map(s=>({n:String(s.name).slice(0,20), u:s.uid||""})),
     vals: st.vals, label: st.label, low: !!st.low, round: st.round, me: V.me, ts: Date.now() };
   clearTimeout(HGW.t); HGW.t = setTimeout(hgFlush, 2500);
 }
@@ -5933,7 +5933,7 @@ function hgSheet(){
   return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Sign in"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>${up?"Create account":"Sign in"}</h2>
     <button class="btn" id="hg-google" ${HGS.busy?"disabled":""}>Continue with Google</button>
     <div class="note" style="text-align:center">or use your email</div>
-    ${up?`<div><label for="hg-name">Your name</label><input id="hg-name" maxlength="14" autocomplete="nickname" value="${esc(S.name||"")}"></div>`:""}
+    ${up?`<div><label for="hg-name">Your name</label><input id="hg-name" maxlength="20" autocomplete="nickname" value="${esc(S.name||"")}"></div>`:""}
     <div><label for="hg-email">Email</label><input id="hg-email" type="email" autocomplete="email"></div>
     <div><label for="hg-pass">Password</label><input id="hg-pass" type="password" autocomplete="${up?"new-password":"current-password"}"></div>
     ${HGS.err?`<div class="note" style="color:#b3261e" role="alert">${esc(HGS.err)}</div>`:""}
@@ -5977,7 +5977,7 @@ function renderHome(){
   <div class="gtiles" role="tablist" aria-label="Choose a game">${Object.keys(GAME_INFO).filter(k=>(GAME_INFO[k].cat||"card")===tab).map(k=>`<button class="gtile ${k===gt?"on":""}" data-gt="${k}" role="tab"><b>${GAME_INFO[k].name}</b><small>${playersLabel(k)}</small></button>`).join("")}</div>
   <div class="panel"><h2 class="gname">${info.name}</h2><div class="note">${info.tag}</div>
     <details class="log rules"><summary>Full rules of ${info.name}</summary><div class="rulebody">${rulesFor(gt)}</div></details>
-    <div><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="nickname" value="${esc(S.name)}" placeholder="e.g. Asha"></div>
+    <div><label for="name">Your name</label><input id="name" maxlength="20" autocomplete="nickname" value="${esc(S.name)}" placeholder="e.g. Asha"></div>
     <button class="btn" id="create">Create a ${info.name} room</button>
   </div>
   <div class="panel">
@@ -6329,13 +6329,13 @@ document.addEventListener("click", e=>{
   if (el.dataset.dice){ CFG.dice = okD(el.dataset.dice); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.size){ CFG.size = el.dataset.size; saveCfg(); render(); return; }
   if (id==="create" || id==="join"){
-    const name = $("#name").value.trim().slice(0,14);
+    const name = $("#name").value.trim().slice(0,20);
     if (!name){ toast("Enter your name first."); $("#name").focus(); return; }
     S.name = name; lsSet("bs_name", name);
     if (typeof mqtt === "undefined"){ toast("Still loading the connection library. Try again in a moment."); return; }
     if (id==="create"){ S.setup = true; render(); }
     else {
-      const code = $("#joincode").value.trim().toUpperCase();
+      const code = $("#joincode").value.replace(/[^A-Za-z0-9]/g,"").toUpperCase();
       if (code.length !== 5){ toast("Room codes have 5 characters."); return; }
       S.pw = $("#joinpw").value;
       startGuest(name, code, false);
@@ -6440,8 +6440,8 @@ const firebaseConfig = {
     const mcol = () => F.collection(db, "users", HG.user.uid, "matches");
     const ensureProfile = async (u, name) => {
       const ref = F.doc(db, "users", u.uid), snap = await F.getDoc(ref);
-      if (snap.exists()){ HG.profile = snap.data(); if (name && name !== HG.profile.name){ HG.profile.name = name; await F.setDoc(ref, {name}, {merge:true}); } }
-      else { HG.profile = { name: (name || u.displayName || (u.email||"Player").split("@")[0]).slice(0,14), email: u.email || "", created: Date.now() }; await F.setDoc(ref, HG.profile); }
+      if (snap.exists()){ HG.profile = snap.data(); { const dn = (u.displayName||"").slice(0,20); if (!name && HG.profile.name && HG.profile.name.length === 14 && dn.length > 14 && dn.startsWith(HG.profile.name)){ HG.profile.name = dn; await F.setDoc(ref, {name:dn}, {merge:true}); } } if (name && name !== HG.profile.name){ HG.profile.name = name; await F.setDoc(ref, {name}, {merge:true}); } }
+      else { HG.profile = { name: (name || u.displayName || (u.email||"Player").split("@")[0]).slice(0,20), email: u.email || "", created: Date.now() }; await F.setDoc(ref, HG.profile); }
     };
     HG.google = async () => {
       const prov = new A.GoogleAuthProvider();
