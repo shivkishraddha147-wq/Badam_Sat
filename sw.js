@@ -1,7 +1,7 @@
 /* Badam Sat service worker: keeps the app shell and libraries available for fast, installable launches. */
-const V = "hog-v62";
+const V = "hog-v63";
 const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./logo-192.png", "./logo-512.png", "./apple-touch-icon.png"];
-const CDN = ["unpkg.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com"];
+const CDN = ["unpkg.com", "cdn.jsdelivr.net", "fonts.googleapis.com", "fonts.gstatic.com", "www.gstatic.com"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).catch(()=>{}).then(()=>self.skipWaiting()));

@@ -199,6 +199,7 @@ details.log[open] summary::after{content:"Hide"}
 .logl div:first-child{color:var(--ink);font-weight:500}
 
 /* sheets */
+.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
 .veil{position:fixed;inset:0;background:rgba(43,34,24,.55);display:flex;align-items:flex-end;justify-content:center;z-index:40}
 .sheet{width:100%;max-width:560px;max-height:92%;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 16px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -5105,7 +5106,7 @@ function viewFor(i){
   const g = S.G;
   return {
     code:S.code, me:i, penalty:S.penalty, seq:S.seq, max:S.max, kind:S.kind, target:S.target,
-    seats:S.seats.map(s=>({name:s.name,online:s.online,host:s.token===S.token,team:s.team,sty:s.sty})),
+    seats:S.seats.map(s=>({name:s.name,online:s.online,host:s.token===S.token,team:s.team,sty:s.sty,uid:s.uid||null})), st:hgStand(g), sid:S.sid||null,
     g: !g ? null : (S.kind==="court" ? courtView(g,i) : GAMES[S.kind] ? GAMES[S.kind].view(g,i) : { v:g.v, phase:g.phase, round:g.round, total:g.total, players:g.players.map(p=>({name:p.name})),
       counts:g.hands.map(h=>h.length), myHand:g.hands[i], table:g.table, turn:g.turn, passes:g.passes,
       rounds:g.rounds, penalty:g.penalty, decks:g.decks||1, fakes:g.fakes, notice:g.notice, log:g.log, last:g.last, lastLane:g.lastLane||0, own:g.own||{} })
@@ -5114,7 +5115,7 @@ function viewFor(i){
 // everything another player needs to carry on running the table if the host disappears
 function snapshot(){
   return { code:S.code, kind:S.kind, target:S.target, max:S.max, penalty:S.penalty, seq:S.seq, hostTok:S.token, t:Date.now(),
-    seats:S.seats.map(s=>({token:s.token,name:s.name,team:s.team,sty:s.sty,online:!!s.online})), G:S.G, chat:S.chat.filter(m=>m.kind==="text").slice(-20) };
+    sid:S.sid||null, seats:S.seats.map(s=>({token:s.token,name:s.name,team:s.team,sty:s.sty,uid:s.uid||null,online:!!s.online})), G:S.G, chat:S.chat.filter(m=>m.kind==="text").slice(-20) };
 }
 const bufs = {};
 function onChunk(m, cb){
@@ -5161,13 +5162,15 @@ function startHost(name, opt){
     const r = opt.resume;
     S.code = r.code; S.max = r.max; S.kind = r.kind || "badam"; S.target = r.target || 5; S.penalty = r.penalty; S.G = r.G;
     S.seq = (r.seq || 0) + (opt.takeover ? 5 : 0); S.chat = r.chat || [];
-    S.seats = r.seats.map(s=>({token:s.token,name:s.name,team:s.team,sty:s.sty,host:s.token===S.token,online:s.token===S.token,last:0}));
-    if (!S.seats.some(s=>s.token===S.token)) S.seats.push({token:S.token,name,team:TEAMED(S.kind)?pickTeam():undefined,host:true,online:true,last:0});
+    S.sid = r.sid || null;
+    S.seats = r.seats.map(s=>({token:s.token,name:s.name,team:s.team,sty:s.sty,uid:s.uid||null,host:s.token===S.token,online:s.token===S.token,last:0}));
+    if (!S.seats.some(s=>s.token===S.token)) S.seats.push({token:S.token,name,uid:hgUid(),team:TEAMED(S.kind)?pickTeam():undefined,host:true,online:true,last:0});
+    { const me = S.seats.find(x=>x.token===S.token); if (me && hgUid()) me.uid = hgUid(); }
   } else {
     const b = BROKERS[(opt.attempt||0) % BROKERS.length];
     S.code = b.c + Array.from({length:4},()=>ALPHA[rand(ALPHA.length)]).join("");
     S.kind = GAME_INFO[opt.kind] ? opt.kind : "badam"; S.target = opt.target || 5; { const gi = GAME_INFO[S.kind]; S.max = gi.min===gi.max ? gi.max : Math.min(gi.max, Math.max(gi.min, opt.max || 4)); } S.penalty = S.kind==="satte" ? 5 : 0; S.G = null; S.seq = 0; S.chat = [];
-    S.seats = [{token:S.token,name,online:true,host:true,last:0,sty:mySty(),team:TEAMED(S.kind)?0:undefined}];
+    S.sid = null; S.seats = [{token:S.token,name,uid:hgUid(),online:true,host:true,last:0,sty:mySty(),team:TEAMED(S.kind)?0:undefined}];
   }
   lsSet("bs_sess", JSON.stringify({role:"host", code:S.code, name, pw:S.pw||""}));
   S.status = opt.resume ? "Reopening your room…" : "Connecting to the game service…"; S.V = null; render();
@@ -5242,8 +5245,8 @@ function hostGot(m){
       s = S.seats.find(x=>x.token!==S.token && !x.online && x.name.toLowerCase()===name.toLowerCase());
       if (s) s.token = tok;
     }
-    if (s){ s.online = true; if (!S.G) s.name = name; if (m.sty) s.sty = cleanSty(m.sty); }
-    else if (!S.G && S.seats.length < S.max){ s = {token:tok,name,online:true,last:0,sty:cleanSty(m.sty),team:TEAMED(S.kind)?pickTeam():undefined}; S.seats.push(s); }
+    if (s){ s.online = true; if (!S.G) s.name = name; if (m.sty) s.sty = cleanSty(m.sty); s.uid = cleanUid(m.uid); }
+    else if (!S.G && S.seats.length < S.max){ s = {token:tok,name,uid:cleanUid(m.uid),online:true,last:0,sty:cleanSty(m.sty),team:TEAMED(S.kind)?pickTeam():undefined}; S.seats.push(s); }
     else {
       toSeat(tok,{t:"err", retry:!!S.G, msg:S.G ? "This game has already started. To rejoin, use the same name you played with." : "This room is full."});
       return;
@@ -5281,11 +5284,12 @@ function hostAct(i, m){
         if (S.seats.length!==4 || A.length!==2 || B.length!==2){ bad(i, "Court Piece needs two players on each team."); break; }
         S.seats = [A[0],B[0],A[1],B[1]];       // partners sit opposite each other
         const pl = S.seats.map(x=>({name:x.name}));
-        S.G = court ? courtNew(pl, S.target, 1) : GAMES[S.kind].newGame(pl, {target:S.target}); broadcast();
+        S.sid = S.code + "-" + Date.now().toString(36); S.G = court ? courtNew(pl, S.target, 1) : GAMES[S.kind].newGame(pl, {target:S.target}); broadcast();
       } else if (S.kind==="carrom" && S.seats.length===3){ bad(i, "Carrom is played by 2 or 4 players."); break;
       } else if (S.seats.length >= GAME_INFO[S.kind].min){
         S.max = S.seats.length;
         const pl = S.seats.map(x=>({name:x.name}));
+        S.sid = S.code + "-" + Date.now().toString(36);
         S.G = GAMES[S.kind] ? GAMES[S.kind].newGame(pl, {target:S.target}) : dealGame(pl, 1, [], S.penalty, 1, [1,2,3].includes(S.target) ? S.target : 1, S.kind==='satte' ? SEVEN_SPADES : SEVEN_HEARTS); broadcast();
       } break;
     case "penalty":
@@ -5448,7 +5452,7 @@ function startGuest(name, code, resume){
   });
 }
 function sendHello(){
-  toHost({t:"hello", name:S.name, sty:mySty()});
+  toHost({t:"hello", name:S.name, uid:hgUid(), sty:mySty()});
   clearTimeout(S.helloTimer);
   S.helloTimer = setTimeout(()=>{
     if (S.role==="guest" && !S.V){ S.status = "The host did not answer. Ask them to keep the app open, then tap Back and try again."; render(); }
@@ -5494,6 +5498,7 @@ function maybeTakeover(){
 }
 function failJoin(msg){ leave(); toast(msg); }
 function leave(){
+  try{ hgFlush(); }catch(e){}
   clearTimeout(S.aliveTimer); clearTimeout(S.helloTimer); releaseAwake();
   clearTimeout(S.takeT); S.takeT = null;
   if (S.role === "guest") toHost({t:"bye"});
@@ -5581,7 +5586,7 @@ document.addEventListener("change", e=>{
   if (window.createImageBitmap){ createImageBitmap(f).then(bm=>{ try{ done(bm); }catch(err){ viaReader(); } }).catch(viaReader); }
   else viaReader();
 });
-document.addEventListener("click", e=>{ if (e.target && e.target.id==="setveil"){ S.settingsOpen = false; render(); } });
+document.addEventListener("click", e=>{ if (e.target && e.target.id==="setveil"){ S.settingsOpen = false; render(); } else if (e.target && e.target.id==="hgveil"){ S.hgOpen = false; render(); } });
 function closeEmo(){ const b = document.getElementById("emobar"); if (b){ b.hidden = true; const f = b.querySelector(".ef"); if (f) f.hidden = true; b.style.top = ""; b.style.bottom = ""; b.style.maxHeight = ""; b.querySelectorAll(".hot").forEach(x=>x.classList.remove("hot")); } }
 document.addEventListener("pointerdown", e=>{ const b = document.getElementById("emobar"); if (b && !b.hidden && !b.contains(e.target) && !(e.target.closest && e.target.closest("#emobtn"))) closeEmo(); }, true);
 const QUICK_EMO = ["❤️","😂","😮","😢","👍"];
@@ -5844,6 +5849,122 @@ function fitCW(n){
   return 40;
 }
 function playersLabel(k){ const i = GAME_INFO[k]; return i.min===i.max ? `${i.min} players` : `${i.min} to ${i.max} players`; }
+/* ================= accounts and game history (Firebase) ================= */
+const hgUser = () => (window.HG && window.HG.user) || null;
+const hgUid = () => { const u = hgUser(); return u ? u.uid : null; };
+const cleanUid = u => (typeof u === "string" && /^[A-Za-z0-9]{10,40}$/.test(u)) ? u : null;
+// host side: the running scores of the game, in one common shape
+function hgStand(G){
+  if (!G || !G.players) return null;
+  const n = G.players.length, num = a => Array.isArray(a) && a.length >= 2 && a.every(x=>typeof x === "number");
+  let vals = null, label = "Wins", low = false;
+  if (Array.isArray(G.rounds) && G.rounds.length && G.rounds[0] && typeof G.rounds[0].winner === "number"){
+    vals = Array(n).fill(0); G.rounds.forEach(r=>{ if (vals[r.winner] != null) vals[r.winner]++; });
+  } else if (num(G.wins) && G.wins.length === n){ vals = G.wins.slice(); }
+  else if (num(G.chips) && G.chips.length === n){ vals = G.chips.slice(); label = "Chips"; }
+  else if (num(G.scores) && G.scores.length === n){ vals = G.scores.slice(); label = "Points"; low = G.kind === "rummy"; }
+  else if (num(G.score) && G.score.length === n){ vals = G.score.slice(); label = "Points"; }
+  else if (num(G.pts) && G.pts.length === n){ vals = G.pts.slice(); label = "Points"; }
+  else if (num(G.score) && G.score.length === 2 && n === 4){ vals = ids(n).map(i=>G.score[i%2]); label = "Team points"; }
+  if (!vals) return null;
+  return { vals, label, low, round: G.round || G.deal || G.hand || 1, gv: G.v || 1 };
+}
+const hgLeaders = (vals, low) => { if (!vals || !vals.length) return []; const b = low ? Math.min(...vals) : Math.max(...vals); return vals.every(v=>v===vals[0]) ? [] : vals.map((v,i)=>v===b?i:-1).filter(i=>i>=0); };
+const hgKey = seats => seats.map(s=>s.uid || ("n:" + String(s.name).toLowerCase())).sort().join("|");
+const HGW = { sig:"", rec:null, t:null };
+function hgWatch(V){
+  if (!V || !V.st || !V.sid || !hgUid()) return;
+  const st = V.st;
+  if (!(st.vals.some(v=>v) || st.round > 1)) return;
+  const sig = JSON.stringify([V.sid, st.gv, st.vals, st.round]);
+  if (sig === HGW.sig) return;
+  HGW.sig = sig;
+  HGW.rec = { sid: V.sid + "-" + st.gv, kind: V.kind, key: hgKey(V.seats), players: V.seats.map(s=>({n:String(s.name).slice(0,14), u:s.uid||""})),
+    vals: st.vals, label: st.label, low: !!st.low, round: st.round, me: V.me, ts: Date.now() };
+  clearTimeout(HGW.t); HGW.t = setTimeout(hgFlush, 2500);
+}
+function hgFlush(){
+  clearTimeout(HGW.t);
+  if (HGW.rec && window.HG && window.HG.user){ const r = HGW.rec; HGW.rec = null; window.HG.saveMatch(r).then(()=>{ delete HGP[r.key]; }).catch(()=>{ HGW.rec = HGW.rec || r; }); }
+}
+window.addEventListener("pagehide", ()=>{ try{ hgFlush(); }catch(e){} });
+const HGP = {};   // past sessions per group of players
+function hgLoadPast(V){
+  if (!V || V.g || !hgUser() || !V.seats || V.seats.length < 2) return;
+  const k = hgKey(V.seats); if (HGP[k]) return;
+  HGP[k] = {loading:true};
+  window.HG.matchesFor(k).then(list=>{ HGP[k] = {list}; if (S.V && !S.V.g) render(); }).catch(()=>{ HGP[k] = {list:[]}; });
+}
+function hgLine(m){
+  const r = (m.vals||[]).map((v,i)=>`${esc((m.players[i]||{}).n||"?")} <b>${esc(v)}</b>`).join(" · ");
+  const d = new Date(m.ts||0), ds = d.toLocaleDateString(undefined,{day:"numeric",month:"short"});
+  const gi = GAME_INFO[m.kind];
+  return `<div class="hgrow"><small>${ds} · ${esc(gi?gi.name:m.kind)} · ${esc(m.label||"")}</small><div>${r}</div></div>`;
+}
+function hgPastHTML(V){
+  if (!hgUser() || !V.seats || V.seats.length < 2) return "";
+  const p = HGP[hgKey(V.seats)];
+  if (!p || p.loading || !p.list || !p.list.length) return "";
+  const wins = {};
+  p.list.forEach(m=>hgLeaders(m.vals, m.low).forEach(i=>{ const n = (m.players[i]||{}).n; if (n) wins[n] = (wins[n]||0)+1; }));
+  const tot = Object.keys(wins).sort((a,b)=>wins[b]-wins[a]).map(n=>`${esc(n)} <b>${wins[n]}</b>`).join(" · ");
+  return `<div class="panel"><h3 style="margin:0 0 6px">You have played together before</h3>
+    <div class="note">${p.list.length} earlier game${p.list.length>1?"s":""} with this group. Wins: ${tot||"none yet"}</div>
+    <details class="log"><summary>Last results</summary>${p.list.slice(0,5).map(hgLine).join("")}</details></div>`;
+}
+const HGS = { mode:"in", err:"", busy:false, list:null };
+function hgAccountHTML(){
+  const u = hgUser();
+  if (!window.HG && !HGS.failed) return "";
+  if (!u) return `<div class="panel hgacc"><div class="note">Sign in to keep your game history and meet the same players again with your old scores.</div><button class="btn gold" id="hg-open">Sign in or create account</button></div>`;
+  const nm = (window.HG.profile && window.HG.profile.name) || u.displayName || u.email || "Player";
+  return `<div class="panel hgacc"><div class="row" style="align-items:center"><div><b>${esc(nm)}</b><div class="note">Signed in${u.email?" as "+esc(u.email):""}</div></div></div>
+    <div class="row"><button class="btn small" id="hg-hist">My games</button><button class="btn ghost small" id="hg-out">Sign out</button></div></div>`;
+}
+const HGERR = {"auth/invalid-credential":"Wrong email or password.","auth/invalid-email":"That email address is not valid.","auth/email-already-in-use":"This email already has an account. Sign in instead.","auth/weak-password":"Use a password of at least 6 characters.","auth/user-not-found":"No account with this email.","auth/wrong-password":"Wrong email or password.","auth/too-many-requests":"Too many tries. Wait a few minutes.","auth/network-request-failed":"No internet connection.","auth/popup-closed-by-user":"","auth/cancelled-popup-request":"","auth/unauthorized-domain":"This website is not allowed yet in Firebase (Authorized domains)."};
+function hgSheet(){
+  if (S.hgOpen === "hist"){
+    const l = HGS.list;
+    return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="My games"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>My games</h2>
+      ${l===null ? `<div class="note">Loading…</div>` : l.length ? l.map(hgLine).join("") : `<div class="note">No games saved yet. Play a game while signed in and it will appear here.</div>`}
+      <button class="btn" id="hg-close2">Done</button></div></div>`;
+  }
+  const up = HGS.mode === "up";
+  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Sign in"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>${up?"Create account":"Sign in"}</h2>
+    <button class="btn" id="hg-google" ${HGS.busy?"disabled":""}>Continue with Google</button>
+    <div class="note" style="text-align:center">or use your email</div>
+    ${up?`<div><label for="hg-name">Your name</label><input id="hg-name" maxlength="14" autocomplete="nickname" value="${esc(S.name||"")}"></div>`:""}
+    <div><label for="hg-email">Email</label><input id="hg-email" type="email" autocomplete="email"></div>
+    <div><label for="hg-pass">Password</label><input id="hg-pass" type="password" autocomplete="${up?"new-password":"current-password"}"></div>
+    ${HGS.err?`<div class="note" style="color:#b3261e" role="alert">${esc(HGS.err)}</div>`:""}
+    <button class="btn" id="hg-email-go" ${HGS.busy?"disabled":""}>${up?"Create account":"Sign in"}</button>
+    <div class="row"><button class="btn ghost small" id="hg-toggle">${up?"I already have an account":"Create a new account"}</button>${up?"":`<button class="btn ghost small" id="hg-reset">Forgot password</button>`}</div>
+    <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works.</div></div></div>`;
+}
+async function hgClick(id){
+  const HG = window.HG;
+  if (id==="hg-open"){ if (!HG){ toast("Sign-in is not available right now. Check your connection."); return; } HGS.err=""; HGS.mode="in"; S.hgOpen="auth"; render(); return; }
+  if (id==="hg-close" || id==="hg-close2"){ S.hgOpen = false; render(); return; }
+  if (id==="hg-toggle"){ HGS.mode = HGS.mode==="up" ? "in" : "up"; HGS.err=""; render(); return; }
+  if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
+  if (id==="hg-out"){ await HG.out(); toast("Signed out."); render(); return; }
+  const run = async f => { HGS.busy = true; HGS.err = ""; render(); try{ await f(); S.hgOpen = false; }catch(e){ HGS.err = HGERR[e.code] != null ? HGERR[e.code] : "Could not sign in. Try again."; console.warn(e); } HGS.busy = false; render(); };
+  if (id==="hg-google") return run(()=>HG.google());
+  const em = ($("#hg-email")||{}).value||"", pw = ($("#hg-pass")||{}).value||"", nm = (($("#hg-name")||{}).value||"").trim();
+  if (id==="hg-reset"){ if (!em){ HGS.err="Type your email first."; render(); return; } try{ await HG.reset(em.trim()); toast("Password reset email sent."); }catch(e){ HGS.err = HGERR[e.code] || "Could not send the email."; render(); } return; }
+  if (id==="hg-email-go"){
+    if (!em || !pw){ HGS.err = "Enter email and password."; render(); return; }
+    if (HGS.mode==="up" && !nm){ HGS.err = "Enter your name."; render(); return; }
+    return run(()=> HGS.mode==="up" ? HG.emailUp(em.trim(), pw, nm) : HG.emailIn(em.trim(), pw));
+  }
+}
+window.addEventListener("hg-auth", ()=>{
+  const u = hgUser();
+  if (u && window.HG.profile && window.HG.profile.name && !S.name){ S.name = window.HG.profile.name; lsSet("bs_name", S.name); }
+  if (u && S.role === "host"){ const me = S.seats.find(x=>x.token===S.token); if (me){ me.uid = u.uid; } }
+  render();
+});
+
 function renderHome(){
   if (!GAME_INFO[S.gameType]) S.gameType = "badam";
   const tab = (GAME_INFO[S.gameType].cat||"card");
@@ -5851,6 +5972,7 @@ function renderHome(){
   return `
   <div class="hero"><img class="logo" src="logo-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>
     <p>Card and board games with friends. Private rooms, hidden hands, chat and reactions.</p></div>
+  ${hgAccountHTML()}
   <div class="gtabs" role="tablist"><button data-tab="card" class="${tab==="card"?"on":""}">🃏 Card games</button><button data-tab="board" class="${tab==="board"?"on":""}">🎲 Board games</button><button data-tab="party" class="${tab==="party"?"on":""}">🎉 Party games</button></div>
   <div class="gtiles" role="tablist" aria-label="Choose a game">${Object.keys(GAME_INFO).filter(k=>(GAME_INFO[k].cat||"card")===tab).map(k=>`<button class="gtile ${k===gt?"on":""}" data-gt="${k}" role="tab"><b>${GAME_INFO[k].name}</b><small>${playersLabel(k)}</small></button>`).join("")}</div>
   <div class="panel"><h2 class="gname">${info.name}</h2><div class="note">${info.tag}</div>
@@ -5923,6 +6045,7 @@ function renderLobby(V){
   <div class="panel"><div class="note" style="text-align:center">Room code for ${max} players. Share it, and the password if you set one.</div><div class="bigcode" aria-label="Room code">${esc(V.code)}</div></div>
   ${inviteHTML()}
   ${seatsHTML}
+  ${hgPastHTML(V)}
   <div class="panel">
     ${isBD(V.kind) ? `<div><label for="pen">Pass penalty</label>
       <select id="pen"><option value="0" ${V.penalty?"":"selected"}>Off</option><option value="5" ${V.penalty===5?"selected":""}>5 points each time you pass</option></select></div>` : ""}
@@ -6117,11 +6240,11 @@ function render(){
   const app = $("#app"), ov = $("#overlay"), V = S.V;
   const stage = stageOf(V);
   if (stage !== lastG){ S.dismissed = 0; lastG = stage; }
-  const typing = S.settingsOpen && ov.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  const typing = (S.settingsOpen||S.hgOpen) && ov.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
   app.className = V && V.g ? "ingame" : "";
   if (!S.role){
     app.innerHTML = S.setup ? renderSetup() : renderHome();
-    if (!typing) ov.innerHTML = S.settingsOpen ? settingsHTML() : "";
+    if (!typing) ov.innerHTML = S.settingsOpen ? settingsHTML() : S.hgOpen ? hgSheet() : "";
     return;
   }
   const status = S.status ? `<div class="status">${esc(S.status)}</div>` : "";
@@ -6142,7 +6265,7 @@ function render(){
   app.innerHTML = status + (g ? (court ? renderCourt(V) : GAMES[V.kind] ? GAMES[V.kind].render(V) : renderGame(V)) : renderLobby(V));
   Object.keys(keep).forEach(k=>{ if (k==="f") return; const x = document.getElementById(k); if (x && !x.disabled && !x.value) x.value = keep[k]; });
   if (keep.f){ const x = document.getElementById(keep.f.id); if (x && !x.disabled){ try{ x.focus({preventScroll:true}); x.setSelectionRange(keep.f.a, keep.f.b); }catch(e){} } }
-  updateNet(); updatePred();
+  updateNet(); updatePred(); hgWatch(V); hgLoadPast(V);
   try{ const gm = S.V && GAMES[S.V.kind]; if (gm && gm.after) gm.after(S.V); }catch(e){}
   if (g && g.notice && S.lastNotice !== g.notice.id){ if (S.lastNotice !== undefined) fakeNotice(g.notice); S.lastNotice = g.notice.id; } else if (g && S.lastNotice === undefined) S.lastNotice = 0;
   if (!typing) ov.innerHTML = renderOverlay(V);
@@ -6224,6 +6347,7 @@ document.addEventListener("click", e=>{
   }
   else if (id==="setupback"){ S.setup = false; render(); }
   else if (id==="install"){ if (installPrompt){ installPrompt.prompt(); installPrompt = null; } }
+  else if (id && id.startsWith("hg-")) hgClick(id);
   else if (id==="settings"){ closeEmo(); S.settingsOpen = true; sheetY = 0; render(); }
   else if (id==="closesettings" || id==="closesettings2"){ S.settingsOpen = false; render(); }
   else if (id==="start" || id==="startnow") act({t:"start"});
@@ -6296,6 +6420,50 @@ window.mqttReady.then(ok=>{
     else lsSet("bs_sess", null);
   } else startGuest(sess.name, sess.code, true);
 });
+</script>
+<script type="module">
+/* Firebase: login, profile and game history. If it cannot load, the game still works without accounts. */
+const FB = "https://www.gstatic.com/firebasejs/11.0.2/";
+const firebaseConfig = {
+  apiKey: "AIzaSyDHemNBK5IoxLf3V9xEFTkSVbxKOclHcmc",
+  authDomain: "gappa-games.firebaseapp.com",
+  projectId: "gappa-games",
+  storageBucket: "gappa-games.firebasestorage.app",
+  messagingSenderId: "97304287376",
+  appId: "1:97304287376:web:e9a2e2807253de02ac6015"
+};
+(async () => {
+  try {
+    const [{initializeApp}, A, F] = await Promise.all([import(FB+"firebase-app.js"), import(FB+"firebase-auth.js"), import(FB+"firebase-firestore.js")]);
+    const app = initializeApp(firebaseConfig), auth = A.getAuth(app), db = F.getFirestore(app);
+    const HG = { user:null, profile:null };
+    const mcol = () => F.collection(db, "users", HG.user.uid, "matches");
+    const ensureProfile = async (u, name) => {
+      const ref = F.doc(db, "users", u.uid), snap = await F.getDoc(ref);
+      if (snap.exists()){ HG.profile = snap.data(); if (name && name !== HG.profile.name){ HG.profile.name = name; await F.setDoc(ref, {name}, {merge:true}); } }
+      else { HG.profile = { name: (name || u.displayName || (u.email||"Player").split("@")[0]).slice(0,14), email: u.email || "", created: Date.now() }; await F.setDoc(ref, HG.profile); }
+    };
+    HG.google = async () => {
+      const prov = new A.GoogleAuthProvider();
+      try{ await A.signInWithPopup(auth, prov); }
+      catch(e){ if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") await A.signInWithRedirect(auth, prov); else throw e; }
+    };
+    HG.emailIn = (em, pw) => A.signInWithEmailAndPassword(auth, em, pw);
+    HG.emailUp = async (em, pw, name) => { const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); window.dispatchEvent(new Event("hg-auth")); };
+    HG.reset = em => A.sendPasswordResetEmail(auth, em);
+    HG.out = () => A.signOut(auth);
+    HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
+    HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);
+    HG.recent = async n => (await F.getDocs(F.query(mcol(), F.orderBy("ts","desc"), F.limit(n)))).docs.map(d=>d.data());
+    window.HG = HG;
+    A.onAuthStateChanged(auth, async u => {
+      HG.user = u; HG.profile = null;
+      if (u){ try{ await ensureProfile(u); }catch(e){ console.warn("profile", e); HG.profile = {name:u.displayName||""}; } }
+      window.dispatchEvent(new Event("hg-auth"));
+    });
+    window.dispatchEvent(new Event("hg-auth"));
+  } catch(e){ console.warn("Firebase unavailable", e); }
+})();
 </script>
 </body>
 </html>
