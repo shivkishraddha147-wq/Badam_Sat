@@ -5934,6 +5934,11 @@ function hgMenuBtn(){
   const dot = hgSoc().inc.length || hgFreshInv().length || hgUnread();
   return `<div class="hgbar"><button class="hgmenu" id="hg-menu" aria-label="Account menu"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${dot?`<i class="hgdot"></i>`:""}</button></div>`;
 }
+function hgPushRow(){
+  if (!window.HGPush || !HGPush.ready()) return "";
+  const st = HGPush.state();
+  return `<button class="btn ${st==="on"?"":"ghost"}" id="hg-push">Notifications: ${st==="on"?"On":st==="blocked"?"Blocked":"Off"}</button>${st==="blocked"?`<div class="note">Notifications are blocked for this app in your phone settings.</div>`:`<div class="note">Get an alert for new messages, invites and friend requests when the app is closed. On iPhone, add the app to your Home Screen first.</div>`}`;
+}
 function hgMenuSheet(){
   const u = hgUser(), p = (window.HG && window.HG.profile) || {}, prov = (u.providerData||[]).map(x=>x.providerId);
   const google = prov.includes("google.com"), pwd = prov.includes("password");
@@ -5949,6 +5954,7 @@ function hgMenuSheet(){
       <button class="btn" id="hg-friends">Friends${n?` (${n} new)`:""}${hgUnread()?" ●":""}</button>
       <button class="btn" id="hg-hist">My games</button>
       ${pwd?`<button class="btn ghost" id="hg-pwreset">Change password (email link)</button>`:`<div class="note">You sign in with Google, so your password is managed by Google.</div>`}
+      ${hgPushRow()}
       <button class="btn ghost" id="hg-clearhist">Delete my game history</button>
       <button class="btn ghost" id="hg-out">Sign out</button>
       <button class="btn ghost" id="hg-delacc" style="color:#b3261e;border-color:#b3261e">Delete my account</button>
@@ -6000,7 +6006,8 @@ async function hgClick(id, el){
   if (id==="hg-invno"){ HG.delInvite(el.dataset.iid).catch(()=>{}); return; }
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
   if (id==="hg-menu"){ if (!hgUser()){ toast("Loading your account…"); return; } S.hgOpen = "menu"; render(); return; }
-  if (id==="hg-out"){ S.hgOpen = false; await HG.out(); toast("Signed out."); render(); return; }
+  if (id==="hg-push"){ try{ const r = await HGPush.toggle(); toast(r==="on"?"Notifications are on.":r==="blocked"?"Allow notifications in your phone settings.":"Notifications are off."); }catch(e){ toast("Could not change notifications."); } render(); return; }
+  if (id==="hg-out"){ S.hgOpen = false; try{ if (window.HGPush) await HGPush.detach(); }catch(e){} await HG.out(); toast("Signed out."); render(); return; }
   if (id==="hg-savename"){ const v = (($("#hg-newname")||{}).value||"").trim().slice(0,20); if (!v){ toast("Enter a name."); return; }
     try{ await HG.setName(v); S.name = v; lsSet("bs_name", v); toast("Name saved."); render(); }catch(e){ console.warn(e); toast("Could not save the name."); } return; }
   if (id==="hg-pwreset"){ try{ await HG.reset(HG.user.email); toast("We emailed you a link to set a new password."); }catch(e){ toast("Could not send the email."); } return; }
@@ -6065,7 +6072,7 @@ async function hgAddFriend(code){
     if (f){ toast(t.name + " is already your friend."); return; }
     if (o){ toast("Request already sent to " + t.name + "."); return; }
     if (inc){ await HG.acceptReq(inc.pid); toast("You and " + t.name + " are now friends."); return; }
-    await HG.sendRequest(t.uid, t.name); toast("Request sent to " + t.name + ".");
+    await HG.sendRequest(t.uid, t.name); toast("Request sent to " + t.name + "."); if (window.HGPush) HGPush.ping(t.uid, "friend");
     const i = $("#hg-fcode"); if (i) i.value = "";
   }catch(e){ console.warn(e); toast("Could not add. Check the code and your connection."); }
 }
@@ -6074,7 +6081,7 @@ async function hgInviteFriend(uid){
   const HG = window.HG; if (!HG || !HG.user || !S.code) return;
   const f = hgSoc().friends.find(x=>x.uid===uid); if (!f) return;
   try{ await HG.sendInvite(uid, { fromName:(HG.profile&&HG.profile.name)||S.name||"A friend", code:S.code, pw:S.pw||"", kind:S.kind||(S.V&&S.V.kind)||"badam", ts:Date.now() });
-    HGINV[S.code+uid] = 1; toast("Invite sent to " + f.name + "."); render(); }
+    HGINV[S.code+uid] = 1; toast("Invite sent to " + f.name + "."); if (window.HGPush) HGPush.ping(uid, "invite", "invited you to " + ((GAME_INFO[S.kind]||{}).name || "a game")); render(); }
   catch(e){ console.warn(e); toast("Could not send the invite."); }
 }
 function hgInviteList(){
@@ -6113,7 +6120,7 @@ function hgChatSheet(){
 }
 async function hgChatSend(){
   const i = $("#hg-msg"); if (!i || !HGC.pid) return; const t = i.value.trim(); if (!t) return; i.value = "";
-  try{ await window.HG.chatSend(HGC.pid, HGC.uid, t); }catch(e){ console.warn(e); i.value = t; toast("Could not send. Are you still friends?"); }
+  try{ await window.HG.chatSend(HGC.pid, HGC.uid, t); if (window.HGPush) HGPush.ping(HGC.uid, "msg", t); }catch(e){ console.warn(e); i.value = t; toast("Could not send. Are you still friends?"); }
 }
 document.addEventListener("keydown", e=>{ if (e.key === "Enter" && e.target && e.target.id === "hg-msg"){ e.preventDefault(); hgChatSend(); } });
 const HGSEEN = new Set();
@@ -6597,6 +6604,7 @@ window.mqttReady.then(ok=>{
   } else startGuest(sess.name, sess.code, true);
 });
 </script>
+<script src="push.js" defer></script>
 <script type="module">
 /* Firebase: login, profile and game history. If it cannot load, the game still works without accounts. */
 const FB = "https://www.gstatic.com/firebasejs/11.0.2/";
@@ -6682,6 +6690,7 @@ const firebaseConfig = {
     };
     HG.chatClear = async id => { const sn = await F.getDocs(F.query(F.collection(db, "chats", id, "msgs"), F.limit(400))); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); await F.setDoc(F.doc(db, "chats", id), {last:null}, {merge:true}); };
     HG.chatCleanup = async id => { const sn = await F.getDocs(F.query(F.collection(db, "chats", id, "msgs"), F.where("ts", "<=", Date.now() - 864e5), F.limit(100))); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); };
+    HG.idToken = () => auth.currentUser.getIdToken();
     HG.out = () => A.signOut(auth);
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
     HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);

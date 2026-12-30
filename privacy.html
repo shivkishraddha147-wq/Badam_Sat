@@ -36,6 +36,7 @@
   <li><b>Friends:</b> friend requests, your list of friends and their display names.</li>
   <li><b>Room invites:</b> the invites you send or receive, including the room code and room password. They are only visible to the two people involved and are ignored after 15 minutes.</li>
   <li><b>Direct messages:</b> messages you send to a friend. Each message is hidden after 24 hours and deleted from our database.</li>
+  <li><b>Notifications (only if you turn them on):</b> a push address for your phone's browser, so we can alert you to new messages, invites and friend requests. You can turn this off in the account menu, and it is removed when you sign out.</li>
 </ul>
 <p>We use this only to run these features: showing your history, letting friends find and invite each other, and delivering messages.</p>
 
@@ -45,6 +46,7 @@
 <h2>5. Services that process your data</h2>
 <ul>
   <li><b>Google Firebase</b> (Authentication and Cloud Firestore). Our database is located in Mumbai, India (asia-south1). Google acts as our data processor.</li>
+  <li><b>Cloudflare Workers</b> deliver notifications if you turn them on. It stores your push address and passes the sender's name and a short message preview to your phone through your phone maker's push service (Google, Apple or Mozilla).</li>
   <li><b>GitHub Pages</b> hosts the app. Like any web host, it can see your IP address when you open the app.</li>
   <li><b>Google Fonts, unpkg and jsDelivr</b> provide fonts and code libraries the app loads, so they can also see your IP address.</li>
   <li><b>Public relay servers</b> as described in section 4.</li>
@@ -54,6 +56,7 @@
 <h2>6. How long we keep data</h2>
 <ul>
   <li>Direct messages: 24 hours.</li>
+  <li>Notification push address: until you turn notifications off or sign out.</li>
   <li>Room invites: removed when used or dismissed, and ignored after 15 minutes.</li>
   <li>Profile, friends and game history: until you delete them or delete your account.</li>
   <li>Data kept on your own device (name, settings, sign-in) stays until you clear the app's data or sign out.</li>
