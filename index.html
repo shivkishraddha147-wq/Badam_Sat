@@ -203,7 +203,7 @@ details.log[open] summary::after{content:"Hide"}
 .logl div:first-child{color:var(--ink);font-weight:500}
 
 /* sheets */
-.hgbar{display:flex;justify-content:flex-end;height:0;position:relative;z-index:3}.hgmenu{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink,#2b2218);display:flex;align-items:center;justify-content:center;padding:0;margin-top:4px}.hgdot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:#d33a2f;border:2px solid var(--panel)}.hgmenulist{display:grid;gap:8px;margin:12px 0}.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
+.msgs{max-height:42vh;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px 2px}.bub{max-width:82%;padding:8px 11px;border-radius:14px;background:#fff;border:1px solid var(--line);align-self:flex-start;white-space:pre-wrap;word-break:break-word}.bub.me{align-self:flex-end;background:#f3d9a0}.bub small{display:block;font-size:11px;opacity:.6;margin-top:2px}.hgbar{display:flex;justify-content:flex-end;height:0;position:relative;z-index:3}.hgmenu{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink,#2b2218);display:flex;align-items:center;justify-content:center;padding:0;margin-top:4px}.hgdot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:#d33a2f;border:2px solid var(--panel)}.hgmenulist{display:grid;gap:8px;margin:12px 0}.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
 .veil{position:fixed;inset:0;background:rgba(43,34,24,.55);display:flex;align-items:flex-end;justify-content:center;z-index:40}
 .sheet{width:100%;max-width:560px;max-height:92%;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 16px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -5593,7 +5593,7 @@ document.addEventListener("change", e=>{
   if (window.createImageBitmap){ createImageBitmap(f).then(bm=>{ try{ done(bm); }catch(err){ viaReader(); } }).catch(viaReader); }
   else viaReader();
 });
-document.addEventListener("click", e=>{ if (e.target && e.target.id==="setveil"){ S.settingsOpen = false; render(); } else if (e.target && e.target.id==="hgveil"){ S.hgOpen = false; render(); } });
+document.addEventListener("click", e=>{ if (e.target && e.target.id==="setveil"){ S.settingsOpen = false; render(); } else if (e.target && e.target.id==="hgveil"){ try{ document.activeElement.blur(); }catch(x){} S.hgOpen = false; render(); } });
 function closeEmo(){ const b = document.getElementById("emobar"); if (b){ b.hidden = true; const f = b.querySelector(".ef"); if (f) f.hidden = true; b.style.top = ""; b.style.bottom = ""; b.style.maxHeight = ""; b.querySelectorAll(".hot").forEach(x=>x.classList.remove("hot")); } }
 document.addEventListener("pointerdown", e=>{ const b = document.getElementById("emobar"); if (b && !b.hidden && !b.contains(e.target) && !(e.target.closest && e.target.closest("#emobtn"))) closeEmo(); }, true);
 const QUICK_EMO = ["❤️","😂","😮","😢","👍"];
@@ -5931,7 +5931,7 @@ const HGERR = {"auth/invalid-credential":"Wrong email or password.","auth/invali
 
 function hgMenuBtn(){
   if (!hgUser() && !(lsGet("bs_signed") && !(window.HG && window.HG.ready))) return "";
-  const dot = hgSoc().inc.length || hgFreshInv().length;
+  const dot = hgSoc().inc.length || hgFreshInv().length || hgUnread();
   return `<div class="hgbar"><button class="hgmenu" id="hg-menu" aria-label="Account menu"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M3 6h16M3 11h16M3 16h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${dot?`<i class="hgdot"></i>`:""}</button></div>`;
 }
 function hgMenuSheet(){
@@ -5946,7 +5946,7 @@ function hgMenuSheet(){
       <div class="hgrow"><small>Friend code</small><div><b>${esc(p.friendCode||"…")}</b></div></div>
     </details>
     <div class="hgmenulist">
-      <button class="btn" id="hg-friends">Friends${n?` (${n} new)`:""}</button>
+      <button class="btn" id="hg-friends">Friends${n?` (${n} new)`:""}${hgUnread()?" ●":""}</button>
       <button class="btn" id="hg-hist">My games</button>
       ${pwd?`<button class="btn ghost" id="hg-pwreset">Change password (email link)</button>`:`<div class="note">You sign in with Google, so your password is managed by Google.</div>`}
       <button class="btn ghost" id="hg-clearhist">Delete my game history</button>
@@ -5956,6 +5956,7 @@ function hgMenuSheet(){
     <div class="note">Deleting your account removes your profile, friends, friend code and game history for good.</div></div></div>`;
 }
 function hgSheet(){
+  if (S.hgOpen === "chat"){ setTimeout(hgChatPaint, 0); return hgChatSheet(); }
   if (S.hgOpen === "menu") return hgMenuSheet();
   if (S.hgOpen === "friends") return hgFriendsSheet();
   if (S.hgOpen === "hist"){
@@ -5977,11 +5978,16 @@ function hgSheet(){
     <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works.</div></div></div>`;
 }
 async function hgClick(id, el){
+  if (id !== "hg-send"){ try{ if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){} }
   const HG = window.HG;
   if (id==="hg-open"){ if (!HG){ toast("Sign-in is not available right now. Check your connection."); return; } HGS.err=""; HGS.mode="in"; S.hgOpen="auth"; render(); return; }
   if (id==="hg-close" || id==="hg-close2"){ S.hgOpen = false; render(); return; }
   if (id==="hg-toggle"){ HGS.mode = HGS.mode==="up" ? "in" : "up"; HGS.err=""; render(); return; }
   if (id==="hg-friends"){ S.hgOpen="friends"; render(); return; }
+  if (id==="hg-chat"){ hgChatOpen(el.dataset.pid, el.dataset.uid, el.dataset.name); return; }
+  if (id==="hg-chatback"){ S.hgOpen = "friends"; render(); return; }
+  if (id==="hg-send"){ hgChatSend(); const i = $("#hg-msg"); if (i) i.focus(); return; }
+  if (id==="hg-chatclear"){ if (!confirm("Delete all messages in this chat for both of you?")) return; try{ await HG.chatClear(HGC.pid); toast("Chat cleared."); }catch(e){ toast("Could not clear."); } return; }
   if (id==="hg-addf"){ const c = ($("#hg-fcode")||{}).value||""; hgAddFriend(c); return; }
   if (id==="hg-acc"){ try{ await HG.acceptReq(el.dataset.pid); toast("Friend added."); }catch(e){ toast("Could not accept. Try again."); } return; }
   if (id==="hg-rej" || id==="hg-rm"){ if (id==="hg-rm" && !confirm("Remove this friend?")) return; try{ await HG.removeFriend(el.dataset.pid); }catch(e){ toast("Could not remove. Try again."); } return; }
@@ -6039,11 +6045,11 @@ function hgFriendsSheet(){
   return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Friends"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Friends</h2>
     <div class="panel"><div class="note">Your friend code</div><div class="bigcode" aria-label="Your friend code">${esc(fc||"…")}</div>
       <div class="row" style="gap:8px"><button class="btn small" id="hg-fshare">Share</button><button class="btn ghost small" id="hg-fcopy">Copy</button></div>
-      ${fc?`<details class="log"><summary>Show QR code</summary><div style="text-align:center;padding:10px 0">${qrSVG(hgFriendLink(),200)}<div class="note">Your friend scans this with the phone camera. It opens the game and sends you a request.</div></div></details>`:""}</div>
+      ${fc?`<details class="log"><summary>Show QR code</summary><div style="text-align:center;padding:10px 0">${qrSVG(hgFriendLink(),200)}<div class="note">Your friend scans this with their phone camera to send you a friend request.</div></div></details>`:""}</div>
     <div class="panel"><label for="hg-fcode">Add a friend with their code</label><div class="row" style="gap:8px"><input id="hg-fcode" class="code" maxlength="6" placeholder="ABC123" autocomplete="off" style="flex:1"><button class="btn small" id="hg-addf">Add</button></div></div>
     ${so.inc.length?`<h3>Requests for you</h3>${so.inc.map(x=>row(x,`<button class="btn small" id="hg-acc" data-pid="${esc(x.pid)}">Accept</button><button class="btn ghost small" id="hg-rej" data-pid="${esc(x.pid)}">Decline</button>`)).join("")}`:""}
     <h3>My friends (${so.friends.length})</h3>
-    ${so.friends.length?so.friends.map(x=>row(x,`<button class="btn ghost small" id="hg-rm" data-pid="${esc(x.pid)}">Remove</button>`)).join(""):`<div class="note">No friends yet. Share your code or add theirs.</div>`}
+    ${so.friends.length?so.friends.map(x=>{ const c = hgChatInfo(x.uid), l = hgLastFresh(c), un = hgUnreadFor(c); return row(x,`<button class="btn small" id="hg-chat" data-pid="${esc(x.pid)}" data-uid="${esc(x.uid)}" data-name="${esc(x.name)}">Chat${un?" ●":""}</button><button class="btn ghost small" id="hg-rm" data-pid="${esc(x.pid)}">Remove</button>`).replace("</b>", `</b>${l?`<small style="display:block;font-weight:400;color:var(--muted,#6b5b45)">${l.from===hgUid()?"You: ":""}${esc(String(l.text).slice(0,40))}</small>`:""}`); }).join(""):`<div class="note">No friends yet. Share your code or add theirs.</div>`}
     ${so.out.length?`<h3>Waiting for them</h3>${so.out.map(x=>row(x,`<button class="btn ghost small" id="hg-rm" data-pid="${esc(x.pid)}">Cancel</button>`)).join("")}`:""}
     <button class="btn" id="hg-close2">Done</button></div></div>`;
 }
@@ -6076,12 +6082,51 @@ function hgInviteList(){
   const fr = hgSoc().friends; if (!fr.length) return "";
   return `<div class="note" style="margin-top:8px">Invite a friend straight into this room</div><div class="actions" style="flex-wrap:wrap">${fr.map(f=>`<button class="btn small ${HGINV[S.code+f.uid]?"ghost":""}" data-finv="${esc(f.uid)}">${HGINV[S.code+f.uid]?"Invited: ":""}${esc(f.name)}</button>`).join("")}</div>`;
 }
+
+/* ---- direct messages between friends (disappear after 24 hours) ---- */
+const HGBOOT = Date.now(), DAY = 24*60*60*1000;
+const HGC = { pid:null, uid:null, name:"", msgs:[], unsub:null, tok:0 };
+const hgSeen = pid => +lsGet("bs_seen_" + pid) || 0;
+const hgChatInfo = uid => { const me = hgUid(); return ((window.HG && window.HG.chats) || []).find(c=>(c.members||[]).includes(uid) && (c.members||[]).includes(me)); };
+const hgLastFresh = c => c && c.last && Date.now() - c.last.ts < DAY ? c.last : null;
+const hgUnreadFor = c => { const l = hgLastFresh(c); return !!(l && l.from !== hgUid() && l.ts > hgSeen(c.pid)); };
+const hgUnread = () => ((window.HG && window.HG.chats) || []).filter(hgUnreadFor).length;
+const hgTime = ts => new Date(ts).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+function hgChatStop(){ HGC.tok++; if (HGC.unsub){ try{ HGC.unsub(); }catch(e){} HGC.unsub = null; } HGC.pid = null; return false; }
+function hgChatOpen(pid, uid, name){
+  hgChatStop(); HGC.pid = pid; HGC.uid = uid; HGC.name = name; HGC.msgs = []; const tok = HGC.tok;
+  lsSet("bs_seen_" + pid, Date.now()); S.hgOpen = "chat"; render();
+  window.HG.chatOpen(pid, list=>{ if (tok !== HGC.tok) return; HGC.msgs = list; lsSet("bs_seen_" + pid, Date.now()); hgChatPaint(); }).then(u=>{ if (tok === HGC.tok) HGC.unsub = u; else if (u) u(); }).catch(()=>toast("Could not open the chat."));
+  window.HG.chatCleanup(pid).catch(()=>{});
+}
+function hgChatPaint(){
+  const box = $("#hg-msgs"); if (!box) return; const me = hgUid();
+  box.innerHTML = HGC.msgs.length ? HGC.msgs.map(m=>`<div class="bub ${m.from===me?"me":""}">${esc(m.text)}<small>${hgTime(m.ts)}</small></div>`).join("") : `<div class="note" style="text-align:center">No messages yet. Say hello.</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+function hgChatSheet(){
+  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Chat with ${esc(HGC.name)}"><button class="xbtn" id="hg-chatback" aria-label="Back">←</button><h2>${esc(HGC.name)}</h2>
+    <div class="note">Messages disappear after 24 hours.</div>
+    <div id="hg-msgs" class="msgs" aria-live="polite"></div>
+    <div class="row" style="gap:8px;margin-top:8px"><input id="hg-msg" maxlength="500" placeholder="Type a message" autocomplete="off" style="flex:1"><button class="btn small" id="hg-send">Send</button></div>
+    <button class="btn ghost small" id="hg-chatclear" style="margin-top:8px">Clear this chat</button></div></div>`;
+}
+async function hgChatSend(){
+  const i = $("#hg-msg"); if (!i || !HGC.pid) return; const t = i.value.trim(); if (!t) return; i.value = "";
+  try{ await window.HG.chatSend(HGC.pid, HGC.uid, t); }catch(e){ console.warn(e); i.value = t; toast("Could not send. Are you still friends?"); }
+}
+document.addEventListener("keydown", e=>{ if (e.key === "Enter" && e.target && e.target.id === "hg-msg"){ e.preventDefault(); hgChatSend(); } });
 const HGSEEN = new Set();
 window.addEventListener("hg-social", ()=>{
   hgFreshInv().forEach(i=>{ const k = i.id + ":" + i.ts; if (HGSEEN.has(k)) return; HGSEEN.add(k);
     const gi = GAME_INFO[i.kind]; toast((i.fromName||"A friend") + " invited you to " + (gi?gi.name:"a game") + ".");
     try{ if (CFG.vibrate && navigator.vibrate) navigator.vibrate([120,60,120]); }catch(e){}
     try{ if (document.hidden && window.Notification && Notification.permission === "granted") new Notification("House of Games", {body:(i.fromName||"A friend") + " invited you to play " + (gi?gi.name:"a game"), icon:"logo-192.png"}); }catch(e){} });
+  ((window.HG && window.HG.chats) || []).forEach(c=>{ const l = hgLastFresh(c); if (!l || l.from === hgUid() || l.ts <= HGBOOT || HGSEEN.has("c"+c.pid+l.ts)) return; HGSEEN.add("c"+c.pid+l.ts);
+    if (S.hgOpen === "chat" && HGC.pid === c.pid) return;
+    const nm = (hgSoc().friends.find(f=>f.pid===c.pid)||{}).name || "A friend"; toast(nm + ": " + String(l.text).slice(0,40));
+    try{ if (document.hidden && window.Notification && Notification.permission === "granted") new Notification(nm, {body:String(l.text).slice(0,80), icon:"logo-192.png"}); }catch(e){} });
+  if (S.hgOpen === "chat") return;
   if (!S.role || (S.V && !S.V.g) || S.hgOpen) render();
 });
 window.addEventListener("hg-auth", ()=>{
@@ -6373,6 +6418,7 @@ function render(){
   app.className = V && V.g ? "ingame" : "";
   if (!S.role){
     app.innerHTML = S.setup ? renderSetup() : renderHome();
+    if (S.hgOpen !== "chat") hgChatStop();
     if (!typing) ov.innerHTML = S.settingsOpen ? settingsHTML() : S.hgOpen ? hgSheet() : "";
     return;
   }
@@ -6593,13 +6639,14 @@ const firebaseConfig = {
     HG.sendInvite = (to, rec) => F.setDoc(F.doc(db, "invites", HG.user.uid + "_" + to), Object.assign({from:HG.user.uid, to}, rec));
     HG.delInvite = id => F.deleteDoc(F.doc(db, "invites", id));
     let unsub = [];
-    const stopWatch = () => { unsub.forEach(f => { try{ f(); }catch(e){} }); unsub = []; HG.friends = []; HG.invites = []; };
+    const stopWatch = () => { unsub.forEach(f => { try{ f(); }catch(e){} }); unsub = []; HG.friends = []; HG.invites = []; HG.chats = []; };
     const startWatch = () => {
       stopWatch(); const me = HG.user.uid, fire = () => window.dispatchEvent(new Event("hg-social"));
       unsub.push(F.onSnapshot(F.query(F.collection(db, "friends"), F.where("members", "array-contains", me)), sn => { HG.friends = sn.docs.map(d => Object.assign({pid:d.id}, d.data())); fire(); }, e => console.warn("friends", e)));
+      unsub.push(F.onSnapshot(F.query(F.collection(db, "chats"), F.where("members", "array-contains", me)), sn => { HG.chats = sn.docs.map(d => Object.assign({pid:d.id}, d.data())); fire(); }, e => console.warn("chats", e)));
       unsub.push(F.onSnapshot(F.query(F.collection(db, "invites"), F.where("to", "==", me)), sn => { HG.invites = sn.docs.map(d => Object.assign({id:d.id}, d.data())); fire(); }, e => console.warn("invites", e)));
     };
-    HG.friends = []; HG.invites = [];
+    HG.friends = []; HG.invites = []; HG.chats = [];
     HG.google = async () => {
       const prov = new A.GoogleAuthProvider();
       try{ await A.signInWithPopup(auth, prov); }
@@ -6618,17 +6665,28 @@ const firebaseConfig = {
       stopWatch();
       await delAll(F.collection(db, "users", me, "matches"));
       await delAll(F.query(F.collection(db, "friends"), F.where("members", "array-contains", me)));
+      await delAll(F.query(F.collection(db, "chats"), F.where("members", "array-contains", me)));
       await delAll(F.query(F.collection(db, "invites"), F.where("to", "==", me)));
       await delAll(F.query(F.collection(db, "invites"), F.where("from", "==", me)));
       if (HG.profile && HG.profile.friendCode) await F.deleteDoc(F.doc(db, "codes", HG.profile.friendCode));
       await F.deleteDoc(F.doc(db, "users", me));
       await A.deleteUser(u);
     };
+    const cpid = (a, b) => pid(a, b);
+    HG.chatOpen = (id, cb) => { const q = F.query(F.collection(db, "chats", id, "msgs"), F.where("ts", ">", Date.now() - 864e5), F.orderBy("ts"), F.limitToLast(100)); return F.onSnapshot(q, sn => cb(sn.docs.map(d => Object.assign({id:d.id}, d.data()))), e => console.warn("chat", e)); };
+    HG.chatSend = async (id, to, text) => {
+      const me = HG.user.uid, ts = Date.now(), b = F.writeBatch(db), mref = F.doc(F.collection(db, "chats", id, "msgs"));
+      b.set(mref, {from:me, text:text.slice(0, 500), ts, exp:F.Timestamp.fromMillis(ts + 864e5)});
+      b.set(F.doc(db, "chats", id), {members:[me, to].sort(), last:{from:me, text:text.slice(0, 80), ts}});
+      await b.commit();
+    };
+    HG.chatClear = async id => { const sn = await F.getDocs(F.query(F.collection(db, "chats", id, "msgs"), F.limit(400))); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); await F.setDoc(F.doc(db, "chats", id), {last:null}, {merge:true}); };
+    HG.chatCleanup = async id => { const sn = await F.getDocs(F.query(F.collection(db, "chats", id, "msgs"), F.where("ts", "<=", Date.now() - 864e5), F.limit(100))); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); };
     HG.out = () => A.signOut(auth);
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
     HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);
     HG.recent = async n => (await F.getDocs(F.query(mcol(), F.orderBy("ts","desc"), F.limit(n)))).docs.map(d=>d.data());
-    ["lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
+    ["chatOpen","chatSend","chatClear","chatCleanup","lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
     window.HG = HG;
     const cacheProf = () => { try{ if (HG.user && HG.profile) localStorage.setItem("bs_prof", JSON.stringify({uid:HG.user.uid, p:HG.profile})); }catch(e){} };
     A.onAuthStateChanged(auth, async u => {

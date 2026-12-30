@@ -48,5 +48,28 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/friends/$(pairId(request.auth.uid, request.resource.data.to))).data.status == "ok";
       allow delete: if signedIn() && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
     }
+
+    // Direct messages between confirmed friends. Every message is hidden after 24 hours,
+    // and also removed by the app and by an optional Firestore TTL policy on the "exp" field.
+    match /chats/{pid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create, update: if signedIn()
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.members.size() == 2
+        && pid == pairId(request.resource.data.members[0], request.resource.data.members[1])
+        && get(/databases/$(database)/documents/friends/$(pid)).data.status == "ok";
+      allow delete: if signedIn() && request.auth.uid in resource.data.members;
+
+      match /msgs/{mid} {
+        allow read, delete: if signedIn() && request.auth.uid in pid.split("_");
+        allow create: if signedIn()
+          && request.auth.uid in pid.split("_")
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && get(/databases/$(database)/documents/friends/$(pid)).data.status == "ok";
+      }
+    }
   }
 }
