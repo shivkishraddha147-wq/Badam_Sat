@@ -5953,7 +5953,7 @@ function hgMenuSheet(){
       <button class="btn ghost" id="hg-out">Sign out</button>
       <button class="btn ghost" id="hg-delacc" style="color:#b3261e;border-color:#b3261e">Delete my account</button>
     </div>
-    <div class="note">Deleting your account removes your profile, friends, friend code and game history for good.</div></div></div>`;
+    <div class="note">Deleting your account removes your profile, friends, friend code and game history for good. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div></div>`;
 }
 function hgSheet(){
   if (S.hgOpen === "chat"){ setTimeout(hgChatPaint, 0); return hgChatSheet(); }
@@ -5975,7 +5975,7 @@ function hgSheet(){
     ${HGS.err?`<div class="note" style="color:#b3261e" role="alert">${esc(HGS.err)}</div>`:""}
     <button class="btn" id="hg-email-go" ${HGS.busy?"disabled":""}>${up?"Create account":"Sign in"}</button>
     <div class="row"><button class="btn ghost small" id="hg-toggle">${up?"I already have an account":"Create a new account"}</button>${up?"":`<button class="btn ghost small" id="hg-reset">Forgot password</button>`}</div>
-    <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works.</div></div></div>`;
+    <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div></div>`;
 }
 async function hgClick(id, el){
   if (id !== "hg-send"){ try{ if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){} }

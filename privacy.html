@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy Policy | House of Games</title>
+<style>
+  body{margin:0;background:#f7efe0;color:#2b2218;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  main{max-width:720px;margin:0 auto;padding:24px 18px 60px}
+  h1{font-family:Georgia,serif;color:#7b0d1e;margin:.2em 0}
+  h2{font-family:Georgia,serif;color:#7b0d1e;margin:1.6em 0 .3em;font-size:1.25em}
+  a{color:#7b0d1e}
+  .note{background:#fffaf0;border:1px solid #e6d7b8;border-radius:12px;padding:12px 14px}
+  ul{padding-left:1.2em}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">← Back to the game</a></p>
+<h1>Privacy Policy</h1>
+<p>House of Games ("the app", "we") is a multiplayer card, board and party game app. This page explains what information the app uses, where it goes and how you can remove it. Last updated: 30 December 2026.</p>
+
+<div class="note"><b>In short:</b> you can play without an account. If you sign in, we keep your name, email, friends, game scores and chat messages (chat is deleted after 24 hours). We do not sell your data, show ads or use analytics. You can delete your account and all this data inside the app.</div>
+
+<h2>1. Who we are</h2>
+<p>House of Games is run by an independent developer based in the United Kingdom and made for players in India and elsewhere. Contact: <b id="contact">gappagames147@gmail.com</b></p>
+
+<h2>2. Playing without an account</h2>
+<p>You can create or join a room with only a name. The name and your settings (such as sound and language) are stored on your own device. We do not create a profile for you.</p>
+
+<h2>3. If you sign in</h2>
+<p>You can sign in with Google or with an email and password. Sign-in is handled by Google Firebase Authentication. We then store:</p>
+<ul>
+  <li><b>Profile:</b> your display name, email address and a friend code made for you.</li>
+  <li><b>Game history:</b> for each game you play while signed in, the game, the date, the names of the players and the scores.</li>
+  <li><b>Friends:</b> friend requests, your list of friends and their display names.</li>
+  <li><b>Room invites:</b> the invites you send or receive, including the room code and room password. They are only visible to the two people involved and are ignored after 15 minutes.</li>
+  <li><b>Direct messages:</b> messages you send to a friend. Each message is hidden after 24 hours and deleted from our database.</li>
+</ul>
+<p>We use this only to run these features: showing your history, letting friends find and invite each other, and delivering messages.</p>
+
+<h2>4. How a live game works</h2>
+<p>During a game, moves, cards, room chat and reactions travel between the players' phones through <b>third-party public message relay servers</b> (MQTT over secure WebSocket, such as those run by EMQX, HiveMQ and Eclipse Mosquitto). We do not store this traffic. The relay operators can technically see it, so please do not type private or sensitive information into a room chat. Room codes and optional room passwords are what keep a room private.</p>
+
+<h2>5. Services that process your data</h2>
+<ul>
+  <li><b>Google Firebase</b> (Authentication and Cloud Firestore). Our database is located in Mumbai, India (asia-south1). Google acts as our data processor.</li>
+  <li><b>GitHub Pages</b> hosts the app. Like any web host, it can see your IP address when you open the app.</li>
+  <li><b>Google Fonts, unpkg and jsDelivr</b> provide fonts and code libraries the app loads, so they can also see your IP address.</li>
+  <li><b>Public relay servers</b> as described in section 4.</li>
+</ul>
+<p>We do not sell or rent your data, we do not show advertising and we do not use analytics or tracking tools.</p>
+
+<h2>6. How long we keep data</h2>
+<ul>
+  <li>Direct messages: 24 hours.</li>
+  <li>Room invites: removed when used or dismissed, and ignored after 15 minutes.</li>
+  <li>Profile, friends and game history: until you delete them or delete your account.</li>
+  <li>Data kept on your own device (name, settings, sign-in) stays until you clear the app's data or sign out.</li>
+</ul>
+
+<h2>7. Your choices and rights</h2>
+<ul>
+  <li><b>Edit your name</b> in the account menu (the three-line button at the top right of the home screen).</li>
+  <li><b>Delete your game history</b> from the same menu.</li>
+  <li><b>Delete your account</b> from the same menu. This removes your profile, friend code, friends, invites, game history and your sign-in for good.</li>
+  <li>You can also ask us by email to access, correct or delete your data. If you are in India, the UK or the EU, you have the rights that your local data protection law gives you, including the right to complain to your data protection authority.</li>
+</ul>
+
+<h2>8. Children</h2>
+<p>The app is not meant for children under 13, and we do not knowingly collect their data. If you are under 18, please use the app with a parent's or guardian's permission. If you think a child has signed up, contact us and we will delete the account.</p>
+
+<h2>9. Security</h2>
+<p>Data is sent over encrypted connections. Our database rules allow each signed-in person to read only their own data, and friends only the shared items described above. No online service is perfectly secure, so please use a strong, unique password.</p>
+
+<h2>10. Changes</h2>
+<p>If we change this policy, for example when we add a new feature that uses more data, we will update the date at the top and describe the change in the app.</p>
+</main>
+</body>
+</html>
