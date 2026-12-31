@@ -204,6 +204,30 @@ details.log[open] summary::after{content:"Hide"}
 
 /* sheets */
 .msgs{max-height:42vh;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px 2px}.bub{max-width:82%;padding:8px 11px;border-radius:14px;background:#fff;border:1px solid var(--line);align-self:flex-start;white-space:pre-wrap;word-break:break-word}.bub.me{align-self:flex-end;background:#f3d9a0}.bub small{display:block;font-size:11px;opacity:.6;margin-top:2px}.hgbar{display:flex;justify-content:flex-end;height:0;position:relative;z-index:3}.hgmenu{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink,#2b2218);display:flex;align-items:center;justify-content:center;padding:0;margin-top:4px}.hgdot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:#d33a2f;border:2px solid var(--panel)}.hgmenulist{display:grid;gap:8px;margin:12px 0}.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
+#hgveil{background:rgba(70,70,70,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#hgveil .sheet{background:#fbf7ec;border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.18)}
+#hgveil.pop{align-items:flex-start;justify-content:flex-end;padding:calc(env(safe-area-inset-top,0px) + 64px) 12px 12px}
+.pcard{width:min(350px,100%);max-height:calc(100vh - 100px);overflow:auto;background:rgba(251,247,236,.97);border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 44px rgba(0,0,0,.28);padding:6px}
+.mrow{display:flex;justify-content:space-between;align-items:center;width:100%;gap:10px;padding:14px 12px;border:0;border-radius:12px;background:transparent;color:var(--ink);font:inherit;font-size:16px;text-align:left}
+.mrow+.mrow{border-top:1px solid rgba(70,45,20,.09)}
+.mrow:active{background:rgba(70,45,20,.07)}
+.mrow .mr{display:flex;align-items:center;gap:8px;color:#8a7b66}.mrow .mr b{font-size:20px;font-weight:400}
+.mrow.danger{color:#b3261e}
+.pill{background:#d33a2f;color:#fff;border-radius:999px;font-size:12px;font-style:normal;padding:1px 7px;font-weight:700}
+.dot2{width:9px;height:9px;border-radius:50%;background:#d33a2f;display:inline-block}
+.mhead{display:flex;align-items:center;gap:8px;padding:6px 6px 8px;font-size:17px}
+.mback{width:34px;height:34px;border-radius:50%;border:0;background:rgba(70,45,20,.08);font-size:22px;line-height:1;padding:0;color:var(--ink)}
+.mpad{padding:2px 12px 8px}.mpad .hgrow:first-child{border-top:0}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px}
+.srow .note{margin:2px 0 0;font-size:12.5px}
+.sw{width:52px;height:30px;border-radius:15px;background:#b8b2a6;border:0;position:relative;padding:0;flex:none;transition:background .2s}
+.sw i{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.sw.on{background:#2e9e5b}.sw.on i{transform:translateX(22px)}.sw:disabled{opacity:.55}
+.hchip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:7px 13px;font:inherit;font-size:13px}
+.hchip:active{background:#f3ead2}
+.hhelp .bub{background:#fff}.hhelp .bub.me{background:#f3d9a0}
+.hhelp .hin{display:flex;gap:8px;align-items:center;margin-top:10px}.hhelp .hin input{border-radius:999px;padding:10px 14px}
+.hsub{color:#8a7b66;font-size:13px;margin:-8px 0 0}
 .veil{position:fixed;inset:0;background:rgba(43,34,24,.55);display:flex;align-items:flex-end;justify-content:center;z-index:40}
 .sheet{width:100%;max-width:560px;max-height:92%;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:18px 16px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 .sw{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
@@ -5593,7 +5617,7 @@ document.addEventListener("change", e=>{
   if (window.createImageBitmap){ createImageBitmap(f).then(bm=>{ try{ done(bm); }catch(err){ viaReader(); } }).catch(viaReader); }
   else viaReader();
 });
-document.addEventListener("click", e=>{ if (e.target && e.target.id==="setveil"){ S.settingsOpen = false; render(); } else if (e.target && e.target.id==="hgveil"){ try{ document.activeElement.blur(); }catch(x){} S.hgOpen = false; render(); } });
+document.addEventListener("click", e=>{ if (e.target && e.target.id==="setveil"){ S.settingsOpen = false; render(); } else if (e.target && e.target.id==="hgveil"){ try{ document.activeElement.blur(); }catch(x){} S.hgOpen = false; S.hgSub = ""; render(); } });
 function closeEmo(){ const b = document.getElementById("emobar"); if (b){ b.hidden = true; const f = b.querySelector(".ef"); if (f) f.hidden = true; b.style.top = ""; b.style.bottom = ""; b.style.maxHeight = ""; b.querySelectorAll(".hot").forEach(x=>x.classList.remove("hot")); } }
 document.addEventListener("pointerdown", e=>{ const b = document.getElementById("emobar"); if (b && !b.hidden && !b.contains(e.target) && !(e.target.closest && e.target.closest("#emobtn"))) closeEmo(); }, true);
 const QUICK_EMO = ["❤️","😂","😮","😢","👍"];
@@ -5936,31 +5960,35 @@ function hgMenuBtn(){
 }
 function hgPushRow(){
   if (!window.HGPush || !HGPush.ready()) return "";
-  const st = HGPush.state();
-  return `<button class="btn ${st==="on"?"":"ghost"}" id="hg-push">Notifications: ${st==="on"?"On":st==="blocked"?"Blocked":"Off"}</button>${st==="blocked"?`<div class="note">Notifications are blocked for this app in your phone settings.</div>`:`<div class="note">Get an alert for new messages, invites and friend requests when the app is closed. On iPhone, add the app to your Home Screen first.</div>`}`;
+  const st = HGPush.state(), on = st === "on";
+  return `<div class="srow"><div><b>Notifications</b><div class="note">${st==="blocked"?"Blocked. Allow notifications for this app in your phone settings.":"Alerts for messages, invites and friend requests when the app is closed. On iPhone, add the app to your Home Screen first."}</div></div><button class="sw ${on?"on":""}" id="hg-push" role="switch" aria-checked="${on}" aria-label="Notifications" ${st==="blocked"?"disabled":""}><i></i></button></div>`;
 }
 function hgMenuSheet(){
   const u = hgUser(), p = (window.HG && window.HG.profile) || {}, prov = (u.providerData||[]).map(x=>x.providerId);
   const google = prov.includes("google.com"), pwd = prov.includes("password");
-  const nm = p.name || u.displayName || "Player", n = hgSoc().inc.length;
-  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Account"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Account</h2>
-    <details class="log" open><summary>Profile details</summary>
+  const nm = p.name || u.displayName || "Player", n = hgSoc().inc.length, sub = S.hgSub || "";
+  const row = (id, label, extra, cls, data) => `<button class="mrow ${cls||""}" id="${id}" ${data||""}><span>${label}</span><span class="mr">${extra||""}<b>›</b></span></button>`;
+  let body;
+  if (sub === "profile") body = `<div class="mhead"><button class="mback" id="hg-sub" data-sub="" aria-label="Back">‹</button><b>Profile</b></div>
+    <div class="mpad">
       <div class="hgrow"><small>Name</small><div class="row" style="gap:8px"><input id="hg-newname" maxlength="20" value="${esc(nm)}" autocomplete="nickname" style="flex:1"><button class="btn small" id="hg-savename">Save</button></div></div>
       <div class="hgrow"><small>Email</small><div>${esc(u.email||"Not set")}</div></div>
       <div class="hgrow"><small>Sign-in method</small><div>${[google?"Google":"", pwd?"Email and password":""].filter(Boolean).join(", ")||"Account"}</div></div>
       <div class="hgrow"><small>Friend code</small><div><b>${esc(p.friendCode||"…")}</b></div></div>
-    </details>
-    <div class="hgmenulist">
-      <button class="btn" id="hg-friends">Friends${n?` (${n} new)`:""}${hgUnread()?" ●":""}</button>
-      <button class="btn" id="hg-hist">My games</button>
-      <button class="btn ghost" id="hg-help">Help and FAQ</button>
-      ${pwd?`<button class="btn ghost" id="hg-pwreset">Change password (email link)</button>`:`<div class="note">You sign in with Google, so your password is managed by Google.</div>`}
-      ${hgPushRow()}
-      <button class="btn ghost" id="hg-clearhist">Delete my game history</button>
-      <button class="btn ghost" id="hg-out">Sign out</button>
-      <button class="btn ghost" id="hg-delacc" style="color:#b3261e;border-color:#b3261e">Delete my account</button>
-    </div>
-    <div class="note">Deleting your account removes your profile, friends, friend code and game history for good. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div></div>`;
+    </div>`;
+  else if (sub === "settings") body = `<div class="mhead"><button class="mback" id="hg-sub" data-sub="" aria-label="Back">‹</button><b>Settings</b></div>
+    ${hgPushRow()}
+    ${pwd?row("hg-pwreset","Change password","","",""):""}
+    ${row("hg-clearhist","Delete my game history")}
+    ${row("hg-out","Sign out")}
+    ${row("hg-delacc","Delete my account","","danger")}
+    <div class="note" style="padding:6px 12px 8px">Deleting your account removes your profile, friends, friend code and game history for good. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div>`;
+  else body = `${row("hg-sub","Profile","","",'data-sub="profile"')}
+    ${row("hg-friends","Friends",(n?`<i class="pill">${n}</i>`:"")+(hgUnread()?`<i class="dot2"></i>`:""))}
+    ${row("hg-hist","My games")}
+    ${row("hg-help","Help and FAQ")}
+    ${row("hg-sub","Settings","","",'data-sub="settings"')}`;
+  return `<div class="veil pop" id="hgveil"><div class="pcard" role="dialog" aria-label="Account menu">${body}</div></div>`;
 }
 function hgSheet(){
   if (S.hgOpen === "chat"){ setTimeout(hgChatPaint, 0); return hgChatSheet(); }
@@ -5992,7 +6020,7 @@ async function hgClick(id, el){
   if (id !== "hg-send" && id !== "hg-hsend" && id !== "hg-gsend"){ try{ if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){} }
   const HG = window.HG;
   if (id==="hg-open"){ if (!HG){ toast("Sign-in is not available right now. Check your connection."); return; } HGS.err=""; HGS.mode="in"; S.hgOpen="auth"; render(); return; }
-  if (id==="hg-close" || id==="hg-close2"){ S.hgOpen = false; render(); return; }
+  if (id==="hg-close" || id==="hg-close2"){ S.hgOpen = false; S.hgSub = ""; render(); return; }
   if (id==="hg-toggle"){ HGS.mode = HGS.mode==="up" ? "in" : "up"; HGS.err=""; render(); return; }
   if (id==="hg-friends"){ S.hgOpen="friends"; render(); return; }
   if (id==="hg-help"){ S.hgOpen="help"; render(); return; }
@@ -6013,7 +6041,8 @@ async function hgClick(id, el){
     S.name = nm; lsSet("bs_name", nm); S.pw = inv.pw || ""; HG.delInvite(inv.id).catch(()=>{}); startGuest(nm, String(inv.code).toUpperCase(), false); return; }
   if (id==="hg-invno"){ HG.delInvite(el.dataset.iid).catch(()=>{}); return; }
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
-  if (id==="hg-menu"){ if (!hgUser()){ toast("Loading your account…"); return; } S.hgOpen = "menu"; render(); return; }
+  if (id==="hg-menu"){ if (!hgUser()){ toast("Loading your account…"); return; } S.hgSub = ""; S.hgOpen = "menu"; render(); return; }
+  if (id==="hg-sub"){ S.hgSub = el.dataset.sub || ""; render(); return; }
   if (id==="hg-push"){ try{ const r = await HGPush.toggle(); toast(r==="on"?"Notifications are on.":r==="blocked"?"Allow notifications in your phone settings.":"Notifications are off."); }catch(e){ toast("Could not change notifications."); } render(); return; }
   if (id==="hg-out"){ S.hgOpen = false; try{ if (window.HGPush) await HGPush.detach(); }catch(e){} await HG.out(); toast("Signed out."); render(); return; }
   if (id==="hg-savename"){ const v = (($("#hg-newname")||{}).value||"").trim().slice(0,20); if (!v){ toast("Enter a name."); return; }
@@ -6129,12 +6158,12 @@ const HG_FAQ = [
  {k:["invite friend","invite","invited","invitation"], a:"Once you are friends, open your room and tap your friend's name under Invite a friend. They get an alert and can join with one tap. Invites stay valid for 15 minutes."},
  {k:["group","groups","new group","gang","team","everyone"], a:"Open the menu, then Friends, then + New group. Name it and pick your friends (up to 10 people in total). Only the person who made the group can add or remove people, and only their friends can be added. Everyone shares one chat that clears after 24 hours. When you are in a room, tap Invite everyone to my room and the whole group gets an invite at once."},
  {k:["chat","message","dm","24 hours","delete message","disappear"], a:"Friends can message each other from the Friends screen, with no room needed. Messages disappear after 24 hours. You can also clear a chat yourself with Clear this chat."},
- {k:["notification","notifications","alert","buzz","not getting","notify"], a:"Open the menu and turn on Notifications, then allow it in the pop-up. If it says Blocked, allow notifications for this app in your phone settings. On iPhone, add the app to your Home Screen first. Also check that Do Not Disturb and battery saver are off."},
+ {k:["notification","notifications","alert","buzz","not getting","notify"], a:"Open the menu, then Settings, and switch Notifications on. Allow it in the pop-up. If it says Blocked, allow notifications for this app in your phone settings. On iPhone, add the app to your Home Screen first. Also check that Do Not Disturb and battery saver are off."},
  {k:["install","home screen","add to home","app","download","play store","apk"], a:"This is a web app. On Android Chrome use the menu and choose Install app (or Add to Home screen). On iPhone use Safari, tap Share, then Add to Home Screen. After that it opens like a normal app."},
- {k:["sign in","login","log in","logged out","session","sign out","account"], a:"You can play without an account. An account lets you keep game history, add friends, chat and get notifications. Sign in with Google or with email and password from the menu. If you keep getting logged out, make sure the browser is not set to clear site data on exit."},
- {k:["forgot password","reset password","change password","password reset"], a:"On the sign-in screen tap Forgot password and we email you a reset link. If you are signed in with email, you can also use Change password in the menu. Google accounts manage their password with Google."},
- {k:["delete account","delete my account","remove account","delete data","privacy","data"], a:"Menu, then Delete my account. This removes your profile, friends, friend code and game history for good. You can delete only your game history with Delete my game history. Our privacy policy has the details."},
- {k:["name","change name","username","display name"], a:"Open the menu, then Profile details, edit your name and tap Save. Names can be up to 20 characters."},
+ {k:["sign in","login","log in","logged out","session","sign out","account"], a:"You can play without an account. An account lets you keep game history, add friends, chat and get notifications. Sign in with Google or with email and password from the menu (three lines, top right). If you keep getting logged out, make sure the browser is not set to clear site data on exit."},
+ {k:["forgot password","reset password","change password","password reset"], a:"On the sign-in screen tap Forgot password and we email you a reset link. If you are signed in with email, you can also use Change password under Menu, then Settings. Google accounts manage their password with Google."},
+ {k:["delete account","delete my account","remove account","delete data","privacy","data"], a:"Menu, then Settings, then Delete my account. This removes your profile, friends, friend code and game history for good. To delete only your game history, use Delete my game history in Settings. Our privacy policy has the details."},
+ {k:["name","change name","username","display name"], a:"Open the menu, then Profile, edit your name and tap Save. Names can be up to 20 characters."},
  {k:["history","scores","my games","past games","rematch"], a:"Games you play while signed in are saved under My games in the menu, with the result for each player. Playing without an account does not save anything."},
  {k:["hindi","language","english","rules","rule"], a:"Each game has a rules page you can open before you play. Rules are available in English and Hindi."},
  {k:["hidden","cheat","see my cards","cards visible","privacy of cards"], a:"Your hand is private. Other players only see their own cards, and the host cannot see yours."},
@@ -6153,15 +6182,16 @@ function hgHelpAnswer(q){
 function hgHelpMail(){
   const u = (window.HG && window.HG.user) || null, p = (window.HG && window.HG.profile) || {};
   const q = HGH.last || "(describe the problem here)";
-  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v76")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
+  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v77")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
   return "mailto:" + HG_SUPPORT + "?subject=" + encodeURIComponent("House of Games help: " + String(q).slice(0, 60)) + "&body=" + encodeURIComponent(body.slice(0, 1800));
 }
 function hgHelpSheet(){
   setTimeout(hgHelpPaint, 0);
-  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Help"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Help</h2>
+  return `<div class="veil" id="hgveil"><div class="sheet hhelp" role="dialog" aria-label="Help"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Help and FAQ</h2>
+    <div class="hsub">Ask a question. If I cannot answer, I will help you email our team.</div>
     <div id="hg-hmsgs" class="msgs" aria-live="polite"></div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${HGH_CHIPS.map(c=>`<button class="btn ghost small" data-hq="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-    <div class="row" style="gap:8px;margin-top:8px"><input id="hg-hin" maxlength="300" placeholder="Type your question" autocomplete="off" style="flex:1"><button class="btn small" id="hg-hsend">Send</button></div></div></div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${HGH_CHIPS.map(c=>`<button class="hchip" data-hq="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+    <div class="hin"><input id="hg-hin" maxlength="300" placeholder="Type your question" autocomplete="off" style="flex:1"><button class="btn small" id="hg-hsend">Send</button></div></div></div>`;
 }
 function hgHelpPaint(){
   const box = $("#hg-hmsgs"); if (!box) return;
@@ -6249,10 +6279,12 @@ async function hgGroupClick(id, el){
   if (id==="hg-gsel"){ const u = el.dataset.uid; HGN.name = (($("#hg-gname")||{}).value||HGN.name).slice(0,24); if (HGN.sel[u]) delete HGN.sel[u]; else if (Object.keys(HGN.sel).length < HG_GMAX-1) HGN.sel[u] = 1; else toast("A group can have up to " + HG_GMAX + " people."); render(); return; }
   if (id==="hg-gcreate"){
     const nm = (($("#hg-gname")||{}).value||"").trim().slice(0,24), uids = Object.keys(HGN.sel);
-    if (!nm){ toast("Give the group a name."); return; } if (!uids.length) return;
+    if (HGN.busy) return; if (!nm){ toast("Give the group a name."); return; } if (!uids.length) return;
+    HGN.busy = true; el.disabled = true;
     const fr = hgSoc().friends, names = {}; uids.forEach(u=>{ const f = fr.find(x=>x.uid===u); names[u] = f ? f.name : "Player"; });
-    try{ const gid = await HG.groupCreate(nm, uids, names); if (window.HGPush) uids.forEach(u=>HGPush.pingGroup(gid, "gadd", "", u)); toast("Group created."); HGN.sel = {}; hgGroupOpen(gid); }
+    try{ const gid = await HG.groupCreate(nm, uids, names); if (window.HGPush) uids.forEach(u=>HGPush.pingGroup(gid, "gadd", "", u)); HGN.sel = {}; HGN.name = ""; toast("Group created."); hgGroupOpen(gid); }
     catch(e){ console.warn(e); toast("Could not create the group. Only your friends can be added."); }
+    HGN.busy = false; try{ el.disabled = false; }catch(e){}
     return; }
   if (id==="hg-gopen"){ hgGroupOpen(el.dataset.gid); return; }
   if (id==="hg-gsend"){ hgGroupSend(); const i = $("#hg-gmsg"); if (i) i.focus(); return; }
@@ -6897,7 +6929,7 @@ const firebaseConfig = {
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
     HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);
     HG.recent = async n => (await F.getDocs(F.query(mcol(), F.orderBy("ts","desc"), F.limit(n)))).docs.map(d=>d.data());
-    ["chatOpen","chatSend","chatClear","chatCleanup","lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
+    ["chatOpen","chatSend","chatClear","chatCleanup","lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent","groupCreate","groupAdd","groupRemove","groupDelete","groupOpen","groupSend","groupCleanup"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
     window.HG = HG;
     const cacheProf = () => { try{ if (HG.user && HG.profile) localStorage.setItem("bs_prof", JSON.stringify({uid:HG.user.uid, p:HG.profile})); }catch(e){} };
     A.onAuthStateChanged(auth, async u => {
