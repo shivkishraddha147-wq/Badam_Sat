@@ -5960,7 +5960,7 @@ function hgMenuBtn(){
 }
 function hgPushRow(){
   if (!window.HGPush || !HGPush.ready()) return "";
-  const st = HGPush.state(), on = st === "on";
+  const st = HGPush.state(), on = S.pushWant != null ? S.pushWant : st === "on";
   return `<div class="srow"><div><b>Notifications</b><div class="note">${st==="blocked"?"Blocked. Allow notifications for this app in your phone settings.":"Alerts for messages, invites and friend requests when the app is closed. On iPhone, add the app to your Home Screen first."}</div></div><button class="sw ${on?"on":""}" id="hg-push" role="switch" aria-checked="${on}" aria-label="Notifications" ${st==="blocked"?"disabled":""}><i></i></button></div>`;
 }
 function hgMenuSheet(){
@@ -6043,10 +6043,15 @@ async function hgClick(id, el){
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
   if (id==="hg-menu"){ if (!hgUser()){ toast("Loading your account…"); return; } S.hgSub = ""; S.hgOpen = "menu"; render(); return; }
   if (id==="hg-sub"){ S.hgSub = el.dataset.sub || ""; render(); return; }
-  if (id==="hg-push"){ try{ const r = await HGPush.toggle(); toast(r==="on"?"Notifications are on.":r==="blocked"?"Allow notifications in your phone settings.":"Notifications are off."); }catch(e){ toast("Could not change notifications."); } render(); return; }
+  if (id==="hg-push"){ if (S.pushWant != null) return; S.pushWant = HGPush.state() !== "on"; render();
+    try{ const r = await HGPush.toggle(); toast(r==="on"?"Notifications are on.":r==="blocked"?"Allow notifications in your phone settings.":"Notifications are off."); }catch(e){ toast("Could not change notifications."); }
+    S.pushWant = null; render(); return; }
   if (id==="hg-out"){ S.hgOpen = false; try{ if (window.HGPush) await HGPush.detach(); }catch(e){} await HG.out(); toast("Signed out."); render(); return; }
   if (id==="hg-savename"){ const v = (($("#hg-newname")||{}).value||"").trim().slice(0,20); if (!v){ toast("Enter a name."); return; }
-    try{ await HG.setName(v); S.name = v; lsSet("bs_name", v); toast("Name saved."); render(); }catch(e){ console.warn(e); toast("Could not save the name."); } return; }
+    const prevName = S.name, prevProf = HG.profile && HG.profile.name;
+    S.name = v; lsSet("bs_name", v); if (HG.profile) HG.profile.name = v; toast("Name saved."); render();
+    HG.setName(v).catch(e=>{ console.warn(e); S.name = prevName; lsSet("bs_name", prevName||""); if (HG.profile) HG.profile.name = prevProf; toast("Could not save the name. Try again."); render(); });
+    return; }
   if (id==="hg-pwreset"){ try{ await HG.reset(HG.user.email); toast("We emailed you a link to set a new password."); }catch(e){ toast("Could not send the email."); } return; }
   if (id==="hg-clearhist"){ if (!confirm("Delete all your saved games and scores? This cannot be undone.")) return;
     try{ await HG.deleteHistory(); for (const k in HGP) delete HGP[k]; HGW.rec = null; toast("Game history deleted."); }catch(e){ toast("Could not delete. Try again."); } return; }
@@ -6182,7 +6187,7 @@ function hgHelpAnswer(q){
 function hgHelpMail(){
   const u = (window.HG && window.HG.user) || null, p = (window.HG && window.HG.profile) || {};
   const q = HGH.last || "(describe the problem here)";
-  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v77")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
+  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v78")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
   return "mailto:" + HG_SUPPORT + "?subject=" + encodeURIComponent("House of Games help: " + String(q).slice(0, 60)) + "&body=" + encodeURIComponent(body.slice(0, 1800));
 }
 function hgHelpSheet(){
@@ -6230,11 +6235,11 @@ function hgGNewSheet(){
     <button class="btn" id="hg-gcreate" ${n?"":"disabled"} style="margin-top:10px">Create group${n?" (" + (n+1) + " people)":""}</button></div></div>`;
 }
 function hgGroupStop(){ HGG.tok++; if (HGG.unsub){ try{ HGG.unsub(); }catch(e){} HGG.unsub = null; } HGG.gid = null; }
-function hgGroupOpen(gid){
-  hgGroupStop(); HGG.gid = gid; HGG.msgs = []; const tok = HGG.tok;
+function hgGroupOpen(gid, ready){
+  hgGroupStop(); HGG.gid = gid; HGG.msgs = []; HGG.wait = !hgGroup(gid); const tok = HGG.tok;
   lsSet("bs_seen_g_" + gid, Date.now()); S.hgOpen = "gchat"; render();
-  window.HG.groupOpen(gid, list=>{ if (tok !== HGG.tok) return; HGG.msgs = list; lsSet("bs_seen_g_" + gid, Date.now()); hgGroupPaint(); }).then(u=>{ if (tok === HGG.tok) HGG.unsub = u; else if (u) u(); }).catch(()=>toast("Could not open the group."));
-  window.HG.groupCleanup(gid).catch(()=>{});
+  Promise.resolve(ready).then(()=>{ if (tok !== HGG.tok) return null; return window.HG.groupOpen(gid, list=>{ if (tok !== HGG.tok) return; HGG.msgs = list; lsSet("bs_seen_g_" + gid, Date.now()); hgGroupPaint(); }); }).then(u=>{ if (tok === HGG.tok) HGG.unsub = u; else if (u) u(); }).catch(()=>{});
+  Promise.resolve(ready).then(()=>window.HG.groupCleanup(gid)).catch(()=>{});
 }
 function hgGroupPaint(){
   const box = $("#hg-gmsgs"); if (!box) return; const me = hgUid();
@@ -6243,7 +6248,7 @@ function hgGroupPaint(){
 }
 function hgGroupSheet(){
   const g = hgGroup(HGG.gid), me = hgUid();
-  if (!g) return `<div class="veil" id="hgveil"><div class="sheet"><button class="xbtn" id="hg-gback" aria-label="Back">←</button><h2>Group</h2><div class="note">This group no longer exists, or you are not in it.</div></div></div>`;
+  if (!g) return `<div class="veil" id="hgveil"><div class="sheet"><button class="xbtn" id="hg-gback" aria-label="Back">←</button><h2>Group</h2><div class="note">${HGG.wait?"Creating the group…":"This group no longer exists, or you are not in it."}</div></div></div>`;
   setTimeout(hgGroupPaint, 0);
   const owner = g.owner === me, mem = g.members || [], fr = hgSoc().friends.filter(f=>!mem.includes(f.uid));
   return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Group ${esc(g.name)}"><button class="xbtn" id="hg-gback" aria-label="Back">←</button><h2>${esc(g.name)}</h2>
@@ -6282,8 +6287,12 @@ async function hgGroupClick(id, el){
     if (HGN.busy) return; if (!nm){ toast("Give the group a name."); return; } if (!uids.length) return;
     HGN.busy = true; el.disabled = true;
     const fr = hgSoc().friends, names = {}; uids.forEach(u=>{ const f = fr.find(x=>x.uid===u); names[u] = f ? f.name : "Player"; });
-    try{ const gid = await HG.groupCreate(nm, uids, names); if (window.HGPush) uids.forEach(u=>HGPush.pingGroup(gid, "gadd", "", u)); HGN.sel = {}; HGN.name = ""; toast("Group created."); hgGroupOpen(gid); }
-    catch(e){ console.warn(e); toast("Could not create the group. Only your friends can be added."); }
+    try{
+      const r = await HG.groupCreate(nm, uids, names), gid = r.gid;
+      HGN.sel = {}; HGN.name = ""; toast("Group created."); hgGroupOpen(gid, r.done);
+      r.done.then(()=>{ if (window.HGPush) uids.forEach(u=>HGPush.pingGroup(gid, "gadd", "", u)); })
+        .catch(e=>{ console.warn(e); toast("Could not create the group. Only your friends can be added."); if (HGG.gid === gid){ hgGroupStop(); S.hgOpen = "friends"; render(); } });
+    }catch(e){ console.warn(e); toast("Could not create the group. Only your friends can be added."); }
     HGN.busy = false; try{ el.disabled = false; }catch(e){}
     return; }
   if (id==="hg-gopen"){ hgGroupOpen(el.dataset.gid); return; }
@@ -6342,6 +6351,7 @@ window.addEventListener("hg-social", ()=>{
     if (S.hgOpen === "gchat" && HGG.gid === g.gid) return;
     toast(g.name + ": " + (l.name||"") + ": " + String(l.text).slice(0,40));
     try{ if (document.hidden && window.Notification && Notification.permission === "granted") new Notification(g.name, {body:(l.name||"") + ": " + String(l.text).slice(0,80), icon:"logo-192.png"}); }catch(e){} });
+  if (S.hgOpen === "gchat" && HGG.wait && hgGroup(HGG.gid)){ HGG.wait = false; render(); return; }
   if (S.hgOpen === "chat" || S.hgOpen === "gchat" || S.hgOpen === "gnew") return;
   if (!S.role || (S.V && !S.V.g) || S.hgOpen) render();
 });
@@ -6875,7 +6885,10 @@ const firebaseConfig = {
     HG.emailIn = (em, pw) => A.signInWithEmailAndPassword(auth, em, pw);
     HG.emailUp = async (em, pw, name) => { await fsReady; const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); try{ if (window.HGPush) window.HGPush.welcome(name); }catch(e){} };
     HG.reset = em => A.sendPasswordResetEmail(auth, em);
-    HG.setName = async name => { const u = auth.currentUser; await A.updateProfile(u, {displayName:name}); await F.setDoc(F.doc(db, "users", u.uid), {name}, {merge:true}); HG.profile.name = name; cacheProf(); if (HG.profile.friendCode){ try{ await F.setDoc(F.doc(db, "codes", HG.profile.friendCode), {uid:u.uid, name}); }catch(e){} } };
+    HG.setName = async name => { const u = auth.currentUser, prev = HG.profile.name; HG.profile.name = name; cacheProf();
+      const w = [A.updateProfile(u, {displayName:name}), F.setDoc(F.doc(db, "users", u.uid), {name}, {merge:true})];
+      if (HG.profile.friendCode) w.push(F.setDoc(F.doc(db, "codes", HG.profile.friendCode), {uid:u.uid, name}).catch(()=>{}));
+      try{ await Promise.all(w); }catch(e){ HG.profile.name = prev; cacheProf(); throw e; } };
     const delAllSafe = async q => { try{ const sn = await F.getDocs(F.query(q, F.limit(400))); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); }catch(e){} };
     const delAll = async q => { const sn = await F.getDocs(q); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); };
     HG.deleteHistory = () => delAll(mcol());
@@ -6910,8 +6923,9 @@ const firebaseConfig = {
     HG.groupCreate = async (name, uids, names) => {
       const me = HG.user.uid, nm = Object.assign({}, names); nm[me] = (HG.profile && HG.profile.name) || "Player";
       const ref = F.doc(F.collection(db, "groups"));
-      await F.setDoc(ref, {name:String(name).slice(0, 24), owner:me, members:[me].concat(uids), names:nm, ts:Date.now(), last:null});
-      return ref.id;
+      const done = F.setDoc(ref, {name:String(name).slice(0, 24), owner:me, members:[me].concat(uids), names:nm, ts:Date.now(), last:null});
+      done.catch(()=>{});
+      return {gid:ref.id, done};
     };
     HG.groupAdd = (gid, uid, name) => F.updateDoc(F.doc(db, "groups", gid), {members:F.arrayUnion(uid), ["names." + uid]:name});
     HG.groupRemove = (gid, uid) => F.updateDoc(F.doc(db, "groups", gid), {members:F.arrayRemove(uid), ["names." + uid]:F.deleteField()});
