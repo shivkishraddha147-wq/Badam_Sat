@@ -5953,6 +5953,7 @@ function hgMenuSheet(){
     <div class="hgmenulist">
       <button class="btn" id="hg-friends">Friends${n?` (${n} new)`:""}${hgUnread()?" ●":""}</button>
       <button class="btn" id="hg-hist">My games</button>
+      <button class="btn ghost" id="hg-help">Help and FAQ</button>
       ${pwd?`<button class="btn ghost" id="hg-pwreset">Change password (email link)</button>`:`<div class="note">You sign in with Google, so your password is managed by Google.</div>`}
       ${hgPushRow()}
       <button class="btn ghost" id="hg-clearhist">Delete my game history</button>
@@ -5963,6 +5964,7 @@ function hgMenuSheet(){
 }
 function hgSheet(){
   if (S.hgOpen === "chat"){ setTimeout(hgChatPaint, 0); return hgChatSheet(); }
+  if (S.hgOpen === "help") return hgHelpSheet();
   if (S.hgOpen === "menu") return hgMenuSheet();
   if (S.hgOpen === "friends") return hgFriendsSheet();
   if (S.hgOpen === "hist"){
@@ -5981,15 +5983,18 @@ function hgSheet(){
     ${HGS.err?`<div class="note" style="color:#b3261e" role="alert">${esc(HGS.err)}</div>`:""}
     <button class="btn" id="hg-email-go" ${HGS.busy?"disabled":""}>${up?"Create account":"Sign in"}</button>
     <div class="row"><button class="btn ghost small" id="hg-toggle">${up?"I already have an account":"Create a new account"}</button>${up?"":`<button class="btn ghost small" id="hg-reset">Forgot password</button>`}</div>
+    <button class="btn ghost small" id="hg-help">Help and FAQ</button>
     <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div></div>`;
 }
 async function hgClick(id, el){
-  if (id !== "hg-send"){ try{ if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){} }
+  if (id !== "hg-send" && id !== "hg-hsend"){ try{ if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){} }
   const HG = window.HG;
   if (id==="hg-open"){ if (!HG){ toast("Sign-in is not available right now. Check your connection."); return; } HGS.err=""; HGS.mode="in"; S.hgOpen="auth"; render(); return; }
   if (id==="hg-close" || id==="hg-close2"){ S.hgOpen = false; render(); return; }
   if (id==="hg-toggle"){ HGS.mode = HGS.mode==="up" ? "in" : "up"; HGS.err=""; render(); return; }
   if (id==="hg-friends"){ S.hgOpen="friends"; render(); return; }
+  if (id==="hg-help"){ S.hgOpen="help"; render(); return; }
+  if (id==="hg-hsend"){ const i = $("#hg-hin"); if (i){ const v = i.value; i.value = ""; hgHelpAsk(v); i.focus(); } return; }
   if (id==="hg-chat"){ hgChatOpen(el.dataset.pid, el.dataset.uid, el.dataset.name); return; }
   if (id==="hg-chatback"){ S.hgOpen = "friends"; render(); return; }
   if (id==="hg-send"){ hgChatSend(); const i = $("#hg-msg"); if (i) i.focus(); return; }
@@ -6084,11 +6089,88 @@ async function hgInviteFriend(uid){
     HGINV[S.code+uid] = 1; toast("Invite sent to " + f.name + "."); if (window.HGPush) HGPush.ping(uid, "invite", "invited you to " + ((GAME_INFO[S.kind]||{}).name || "a game")); render(); }
   catch(e){ console.warn(e); toast("Could not send the invite."); }
 }
+function hgRoomPeople(){
+  const me = hgUid(); if (!me) return [];
+  const seats = (S.seats && S.seats.length) ? S.seats : ((S.V && S.V.seats) || []);
+  const so = hgSoc(), seen = {};
+  return seats.filter(s=>{ if (!s.uid || s.uid===me || seen[s.uid]) return false; seen[s.uid] = 1; return !so.friends.some(f=>f.uid===s.uid); })
+    .map(s=>({uid:s.uid, name:s.name||"Player", sent:so.out.some(x=>x.uid===s.uid), inc:so.inc.find(x=>x.uid===s.uid)}));
+}
 function hgInviteList(){
   const HG = window.HG; if (!HG || !HG.user || !S.code) return "";
-  const fr = hgSoc().friends; if (!fr.length) return "";
-  return `<div class="note" style="margin-top:8px">Invite a friend straight into this room</div><div class="actions" style="flex-wrap:wrap">${fr.map(f=>`<button class="btn small ${HGINV[S.code+f.uid]?"ghost":""}" data-finv="${esc(f.uid)}">${HGINV[S.code+f.uid]?"Invited: ":""}${esc(f.name)}</button>`).join("")}</div>`;
+  const fr = hgSoc().friends, pp = hgRoomPeople();
+  let h = "";
+  if (fr.length) h += `<div class="note" style="margin-top:8px">Invite a friend straight into this room</div><div class="actions" style="flex-wrap:wrap">${fr.map(f=>`<button class="btn small ${HGINV[S.code+f.uid]?"ghost":""}" data-finv="${esc(f.uid)}">${HGINV[S.code+f.uid]?"Invited: ":""}${esc(f.name)}</button>`).join("")}</div>`;
+  if (pp.length) h += `<div class="note" style="margin-top:8px">Players in this room</div><div class="actions" style="flex-wrap:wrap">${pp.map(p=>p.sent?`<button class="btn small ghost" disabled>${esc(p.name)}: request sent</button>`:`<button class="btn small ghost" data-fadd="${esc(p.uid)}" data-fname="${esc(p.name)}">${p.inc?"Accept ":"+ Add "}${esc(p.name)}</button>`).join("")}</div>`;
+  return h;
 }
+async function hgRoomAdd(uid, name){
+  const HG = window.HG; if (!HG || !HG.user){ toast("Sign in first."); return; }
+  try{
+    const inc = hgSoc().inc.find(x=>x.uid===uid);
+    if (inc){ await HG.acceptReq(inc.pid); toast("You and " + name + " are now friends."); }
+    else { await HG.sendRequest(uid, name); toast("Request sent to " + name + "."); if (window.HGPush) HGPush.ping(uid, "friend"); }
+    render();
+  }catch(e){ console.warn(e); toast("Could not send the request."); }
+}
+
+/* ---- Help & FAQ assistant (keyword matching, no server). Unknown questions go to support by email. ---- */
+const HG_SUPPORT = "gappagames147@gmail.com";
+const HG_FAQ = [
+ {k:["room not found","not found","join","code","cant join","can't join","nahi mil","room nahi","invalid code","wrong code"], a:"Room codes are not case sensitive, so you can type them in small or capital letters. If you still see \"Room not found\": check that the host has not left, wait a few seconds and try again (rooms use free public relays that are sometimes slow), and make sure the room password is correct if one is set."},
+ {k:["create room","make room","host","start game","new game","room banana","kaise khele","how to play","how do i play"], a:"Pick a game on the home screen, choose Create a room, then share the room code, the invite link or the QR code. Friends join with the code, and the host starts the game when everyone is in."},
+ {k:["password","room password","lock","private room"], a:"When you create a room you can set a password. Players need the code and the password. Invite links and QR codes already include the password, so friends do not have to type it."},
+ {k:["friend code","add friend","add a friend","friend request","friend","dost","qr"], a:"Open the menu (three lines, top right) and choose Friends. Share your 6-character friend code, your link or your QR code. Or type your friend's code to send a request. Inside a room you can also tap + Add next to a player's name. The other person decides to accept or not."},
+ {k:["invite friend","invite","invited","invitation"], a:"Once you are friends, open your room and tap your friend's name under Invite a friend. They get an alert and can join with one tap. Invites stay valid for 15 minutes."},
+ {k:["chat","message","dm","24 hours","delete message","disappear"], a:"Friends can message each other from the Friends screen, with no room needed. Messages disappear after 24 hours. You can also clear a chat yourself with Clear this chat."},
+ {k:["notification","notifications","alert","buzz","not getting","notify"], a:"Open the menu and turn on Notifications, then allow it in the pop-up. If it says Blocked, allow notifications for this app in your phone settings. On iPhone, add the app to your Home Screen first. Also check that Do Not Disturb and battery saver are off."},
+ {k:["install","home screen","add to home","app","download","play store","apk"], a:"This is a web app. On Android Chrome use the menu and choose Install app (or Add to Home screen). On iPhone use Safari, tap Share, then Add to Home Screen. After that it opens like a normal app."},
+ {k:["sign in","login","log in","logged out","session","sign out","account"], a:"You can play without an account. An account lets you keep game history, add friends, chat and get notifications. Sign in with Google or with email and password from the menu. If you keep getting logged out, make sure the browser is not set to clear site data on exit."},
+ {k:["forgot password","reset password","change password","password reset"], a:"On the sign-in screen tap Forgot password and we email you a reset link. If you are signed in with email, you can also use Change password in the menu. Google accounts manage their password with Google."},
+ {k:["delete account","delete my account","remove account","delete data","privacy","data"], a:"Menu, then Delete my account. This removes your profile, friends, friend code and game history for good. You can delete only your game history with Delete my game history. Our privacy policy has the details."},
+ {k:["name","change name","username","display name"], a:"Open the menu, then Profile details, edit your name and tap Save. Names can be up to 20 characters."},
+ {k:["history","scores","my games","past games","rematch"], a:"Games you play while signed in are saved under My games in the menu, with the result for each player. Playing without an account does not save anything."},
+ {k:["hindi","language","english","rules","rule"], a:"Each game has a rules page you can open before you play. Rules are available in English and Hindi."},
+ {k:["hidden","cheat","see my cards","cards visible","privacy of cards"], a:"Your hand is private. Other players only see their own cards, and the host cannot see yours."},
+ {k:["lag","slow","stuck","freeze","disconnected","reconnect","hang"], a:"Rooms run over public relays, so a slow connection can pause a game for a moment. Wait a few seconds. If a player drops, they can reopen the app and rejoin with the same room code."},
+ {k:["free","price","cost","ads","paid"], a:"House of Games is free to play."},
+ {k:["contact","support","help","email"], a:"I can pass your question to our team. Just describe the problem and tap Email support."}
+];
+const HGH = { msgs:[{b:1,t:"Hi! Ask me anything about House of Games, for example how to join a room, add friends or turn on notifications. If I do not know the answer, I will help you email our team."}], last:"" };
+const HGH_CHIPS = ["How do I join a room?","How do I add a friend?","Notifications are not coming","Delete my account"];
+function hgHelpAnswer(q){
+  const t = " " + String(q||"").toLowerCase().replace(/[^a-z0-9' ]+/g," ") + " ";
+  let best = null, sc = 0;
+  HG_FAQ.forEach(f=>{ let n = 0; f.k.forEach(w=>{ if (t.includes(" " + w + " ") || t.includes(w)) n += w.split(" ").length + (w.length > 5 ? 1 : 0); }); if (n > sc){ sc = n; best = f; } });
+  return sc >= 1 ? best.a : null;
+}
+function hgHelpMail(){
+  const u = (window.HG && window.HG.user) || null, p = (window.HG && window.HG.profile) || {};
+  const q = HGH.last || "(describe the problem here)";
+  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v74")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
+  return "mailto:" + HG_SUPPORT + "?subject=" + encodeURIComponent("House of Games help: " + String(q).slice(0, 60)) + "&body=" + encodeURIComponent(body.slice(0, 1800));
+}
+function hgHelpSheet(){
+  setTimeout(hgHelpPaint, 0);
+  return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Help"><button class="xbtn" id="hg-close" aria-label="Close">✕</button><h2>Help</h2>
+    <div id="hg-hmsgs" class="msgs" aria-live="polite"></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${HGH_CHIPS.map(c=>`<button class="btn ghost small" data-hq="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+    <div class="row" style="gap:8px;margin-top:8px"><input id="hg-hin" maxlength="300" placeholder="Type your question" autocomplete="off" style="flex:1"><button class="btn small" id="hg-hsend">Send</button></div></div></div>`;
+}
+function hgHelpPaint(){
+  const box = $("#hg-hmsgs"); if (!box) return;
+  box.innerHTML = HGH.msgs.map(m=>`<div class="bub ${m.b?"":"me"}">${esc(m.t)}${m.mail?`<div style="margin-top:8px"><a class="btn small" href="${esc(hgHelpMail())}">Email support</a></div>`:""}</div>`).join("");
+  box.scrollTop = box.scrollHeight;
+}
+function hgHelpAsk(q){
+  q = String(q||"").trim(); if (!q) return;
+  HGH.msgs.push({b:0, t:q});
+  const a = hgHelpAnswer(q);
+  if (a) HGH.msgs.push({b:1, t:a}); else { HGH.last = q; HGH.msgs.push({b:1, t:"I am not sure about that one. Tap Email support and your message opens in your email app with the details our team needs. Add anything else you want to say and send it.", mail:1}); }
+  if (HGH.msgs.length > 40) HGH.msgs.splice(0, HGH.msgs.length - 40);
+  hgHelpPaint();
+}
+document.addEventListener("keydown", e=>{ if (e.key === "Enter" && e.target && e.target.id === "hg-hin"){ e.preventDefault(); const i = e.target, v = i.value; i.value = ""; hgHelpAsk(v); } });
 
 /* ---- direct messages between friends (disappear after 24 hours) ---- */
 const HGBOOT = Date.now(), DAY = 24*60*60*1000;
@@ -6509,6 +6591,8 @@ document.addEventListener("click", e=>{
   if (el.dataset.face || el.dataset.back){ if (el.dataset.face) CFG.face = okF(el.dataset.face); if (el.dataset.back) CFG.back = (el.dataset.back==='custom' && !okImg(CFG.backImg)) ? CFG.back : okB(el.dataset.back); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.inv){ inviteAct(el.dataset.inv); return; }
   if (el.dataset.finv){ hgInviteFriend(el.dataset.finv); return; }
+  if (el.dataset.hq){ hgHelpAsk(el.dataset.hq); return; }
+  if (el.dataset.fadd){ hgRoomAdd(el.dataset.fadd, el.dataset.fname||"Player"); return; }
   if (el.dataset.dice){ CFG.dice = okD(el.dataset.dice); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.size){ CFG.size = el.dataset.size; saveCfg(); render(); return; }
   if (id==="create" || id==="join"){

@@ -69,7 +69,7 @@
     ping: function (to, type, text) {
       try {
         if (!PUSH_URL || !uid()) return;
-        if (type === "msg") { var k = to + type, now = Date.now(); if (recent[k] && now - recent[k] < 20000) return; recent[k] = now; }
+        if (type === "msg") { var k = to + type, now = Date.now(); if (recent[k] && now - recent[k] < 1500) return; recent[k] = now; }
         post("/notify", { to: to, type: type, text: text || "" }).catch(function () {});
       } catch (e) {}
     },
