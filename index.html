@@ -204,6 +204,16 @@ details.log[open] summary::after{content:"Hide"}
 
 /* sheets */
 .msgs{max-height:42vh;min-height:120px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px 2px}.bub{max-width:82%;padding:8px 11px;border-radius:14px;background:#fff;border:1px solid var(--line);align-self:flex-start;white-space:pre-wrap;word-break:break-word}.bub.me{align-self:flex-end;background:#f3d9a0}.bub small{display:block;font-size:11px;opacity:.6;margin-top:2px}.hgbar{display:flex;justify-content:flex-end;height:0;position:relative;z-index:3}.hgmenu{position:relative;width:46px;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink,#2b2218);display:flex;align-items:center;justify-content:center;padding:0;margin-top:4px}.hgdot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:#d33a2f;border:2px solid var(--panel)}.hgmenulist{display:grid;gap:8px;margin:12px 0}.hgrow{padding:7px 0;border-top:1px solid var(--line);font-size:14px}.hgrow small{display:block;color:var(--muted,#6b5b45)}.hgacc .row{gap:8px;margin-top:8px}
+#hgbusy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(70,70,70,.42);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:bfade .15s ease}
+#hgbusy.out{opacity:0;transition:opacity .2s}
+#hgbusy .bcard{background:rgba(251,247,236,.97);border-radius:22px;padding:22px 26px;min-width:190px;max-width:80vw;text-align:center;box-shadow:0 14px 44px rgba(0,0,0,.3)}
+#hgbusy .bring{position:relative;width:88px;height:88px;margin:0 auto 12px;display:flex;align-items:center;justify-content:center}
+#hgbusy .bring img{width:62px;height:62px;border-radius:50%;object-fit:cover}
+#hgbusy .bring i{position:absolute;inset:0;border-radius:50%;border:4px solid rgba(123,16,34,.15);border-top-color:var(--maroon);animation:bspin .9s linear infinite}
+#hgbusy .bring b{font-style:normal;font-size:50px;line-height:1;font-weight:800}
+#hgbusy.ok .bring b{color:#2e9e5b}#hgbusy.err .bring b{color:#b3261e}#hgbusy.info .bring b{color:#8a6d1c}
+#hgbusy .btxt{font-size:16px;font-weight:600;color:var(--ink)}
+@keyframes bspin{to{transform:rotate(360deg)}}@keyframes bfade{from{opacity:0}}
 #hgveil{background:rgba(70,70,70,.38);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
 #hgveil .sheet{background:#fbf7ec;border-radius:22px 22px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.18)}
 #hgveil.pop{align-items:flex-start;justify-content:flex-end;padding:calc(env(safe-area-inset-top,0px) + 64px) 12px 12px}
@@ -5960,7 +5970,7 @@ function hgMenuBtn(){
 }
 function hgPushRow(){
   if (!window.HGPush || !HGPush.ready()) return "";
-  const st = HGPush.state(), on = S.pushWant != null ? S.pushWant : st === "on";
+  const st = HGPush.state(), on = st === "on";
   return `<div class="srow"><div><b>Notifications</b><div class="note">${st==="blocked"?"Blocked. Allow notifications for this app in your phone settings.":"Alerts for messages, invites and friend requests when the app is closed. On iPhone, add the app to your Home Screen first."}</div></div><button class="sw ${on?"on":""}" id="hg-push" role="switch" aria-checked="${on}" aria-label="Notifications" ${st==="blocked"?"disabled":""}><i></i></button></div>`;
 }
 function hgMenuSheet(){
@@ -6016,6 +6026,33 @@ function hgSheet(){
     <button class="btn ghost small" id="hg-help">Help and FAQ</button>
     <div class="note">We keep your name, email and the scores of your games. Nothing else. Playing without an account still works. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></div></div></div>`;
 }
+/* ---- busy overlay: logo and spinner while we work, then a short result, so the app never looks frozen ---- */
+function hgBusy(label){
+  const old = document.getElementById("hgbusy"); if (old) old.remove();
+  const el = document.createElement("div"); el.id = "hgbusy"; el.setAttribute("role", "alert");
+  el.innerHTML = '<div class="bcard"><div class="bring"><img src="logo-192.png" alt=""><i></i></div><div class="btxt"></div></div>';
+  el.querySelector(".btxt").textContent = label || "Working…";
+  document.body.appendChild(el);
+  const t0 = Date.now();
+  const later = f => setTimeout(f, Math.max(0, 350 - (Date.now() - t0)));
+  const show = (cls, icon, msg, hold) => new Promise(res=>later(()=>{
+    if (!el.isConnected){ res(); return; }
+    el.className = cls; el.querySelector(".bring").innerHTML = "<b>" + icon + "</b>"; el.querySelector(".btxt").textContent = msg;
+    setTimeout(()=>{ el.classList.add("out"); setTimeout(()=>{ el.remove(); res(); }, 200); }, hold);
+  }));
+  const end = () => new Promise(res=>later(()=>{ el.remove(); res(); }));
+  return { ok:m=>m ? show("ok", "✓", m, 850) : end(), info:m=>show("info", "i", m, 1600), fail:m=>show("err", "✕", m, 1700) };
+}
+async function hgWork(label, fn, okMsg, errMsg){
+  const b = hgBusy(label);
+  try{
+    const r = await fn();
+    if (r && r.fail) await b.fail(r.fail);
+    else if (r && r.info) await b.info(r.info);
+    else await b.ok(typeof okMsg === "function" ? okMsg(r) : okMsg);
+    return {ok:!(r && (r.fail || r.info)), r};
+  }catch(e){ console.warn(e); await b.fail(typeof errMsg === "function" ? errMsg(e) : (errMsg || "Something went wrong. Try again.")); return {ok:false, e}; }
+}
 async function hgClick(id, el){
   if (id !== "hg-send" && id !== "hg-hsend" && id !== "hg-gsend"){ try{ if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }catch(e){} }
   const HG = window.HG;
@@ -6031,8 +6068,8 @@ async function hgClick(id, el){
   if (id==="hg-send"){ hgChatSend(); const i = $("#hg-msg"); if (i) i.focus(); return; }
   if (id==="hg-chatclear"){ if (!confirm("Delete all messages in this chat for both of you?")) return; try{ await HG.chatClear(HGC.pid); toast("Chat cleared."); }catch(e){ toast("Could not clear."); } return; }
   if (id==="hg-addf"){ const c = ($("#hg-fcode")||{}).value||""; hgAddFriend(c); return; }
-  if (id==="hg-acc"){ try{ await HG.acceptReq(el.dataset.pid); toast("Friend added."); }catch(e){ toast("Could not accept. Try again."); } return; }
-  if (id==="hg-rej" || id==="hg-rm"){ if (id==="hg-rm" && !confirm("Remove this friend?")) return; try{ await HG.removeFriend(el.dataset.pid); }catch(e){ toast("Could not remove. Try again."); } return; }
+  if (id==="hg-acc"){ await hgWork("Accepting…", ()=>HG.acceptReq(el.dataset.pid), "Friend added", "Could not accept. Try again."); return; }
+  if (id==="hg-rej" || id==="hg-rm"){ if (id==="hg-rm" && !confirm("Remove this friend?")) return; await hgWork(id==="hg-rm" ? "Removing…" : "Declining…", ()=>HG.removeFriend(el.dataset.pid), id==="hg-rm" ? "Friend removed" : "Request declined", "Could not remove. Try again."); return; }
   if (id==="hg-fcopy" || id==="hg-fshare"){ const t = hgFriendText(); if (id==="hg-fshare" && navigator.share){ navigator.share({title:"House of Games", text:t}).catch(()=>{}); return; } try{ await navigator.clipboard.writeText(t); }catch(e){ legacyCopy(t); } toast("Copied. Send it to your friend."); return; }
   if (id==="hg-invjoin"){ const inv = (HG.invites||[]).find(x=>x.id===el.dataset.iid); if (!inv) return;
     if (S.role){ toast("Leave your current room first."); return; }
@@ -6043,27 +6080,25 @@ async function hgClick(id, el){
   if (id==="hg-hist"){ S.hgOpen="hist"; HGS.list=null; render(); HG.recent(40).then(l=>{ HGS.list=l; if (S.hgOpen==="hist") render(); }).catch(()=>{ HGS.list=[]; render(); }); return; }
   if (id==="hg-menu"){ if (!hgUser()){ toast("Loading your account…"); return; } S.hgSub = ""; S.hgOpen = "menu"; render(); return; }
   if (id==="hg-sub"){ S.hgSub = el.dataset.sub || ""; render(); return; }
-  if (id==="hg-push"){ if (S.pushWant != null) return; S.pushWant = HGPush.state() !== "on"; render();
-    try{ const r = await HGPush.toggle(); toast(r==="on"?"Notifications are on.":r==="blocked"?"Allow notifications in your phone settings.":"Notifications are off."); }catch(e){ toast("Could not change notifications."); }
-    S.pushWant = null; render(); return; }
-  if (id==="hg-out"){ S.hgOpen = false; try{ if (window.HGPush) await HGPush.detach(); }catch(e){} await HG.out(); toast("Signed out."); render(); return; }
+  if (id==="hg-push"){ const want = HGPush.state() !== "on";
+    await hgWork(want ? "Turning notifications on…" : "Turning notifications off…", async()=>{ const r = await HGPush.toggle(); if (r === "blocked") return {fail:"Allow notifications in your phone settings."}; return r; }, r=>r==="on" ? "Notifications on" : "Notifications off", "Could not change notifications.");
+    render(); return; }
+  if (id==="hg-out"){ S.hgOpen = false; await hgWork("Signing out…", async()=>{ try{ if (window.HGPush) await HGPush.detach(); }catch(e){} await HG.out(); }, "Signed out", "Could not sign out. Try again."); render(); return; }
   if (id==="hg-savename"){ const v = (($("#hg-newname")||{}).value||"").trim().slice(0,20); if (!v){ toast("Enter a name."); return; }
-    const prevName = S.name, prevProf = HG.profile && HG.profile.name;
-    S.name = v; lsSet("bs_name", v); if (HG.profile) HG.profile.name = v; toast("Name saved."); render();
-    HG.setName(v).catch(e=>{ console.warn(e); S.name = prevName; lsSet("bs_name", prevName||""); if (HG.profile) HG.profile.name = prevProf; toast("Could not save the name. Try again."); render(); });
-    return; }
-  if (id==="hg-pwreset"){ try{ await HG.reset(HG.user.email); toast("We emailed you a link to set a new password."); }catch(e){ toast("Could not send the email."); } return; }
+    const r = await hgWork("Saving your name…", ()=>HG.setName(v), "Name saved", "Could not save the name. Try again.");
+    if (r.ok){ S.name = v; lsSet("bs_name", v); } render(); return; }
+  if (id==="hg-pwreset"){ await hgWork("Sending the email…", ()=>HG.reset(HG.user.email), "Email sent. Check your inbox.", "Could not send the email."); return; }
   if (id==="hg-clearhist"){ if (!confirm("Delete all your saved games and scores? This cannot be undone.")) return;
-    try{ await HG.deleteHistory(); for (const k in HGP) delete HGP[k]; HGW.rec = null; toast("Game history deleted."); }catch(e){ toast("Could not delete. Try again."); } return; }
+    await hgWork("Deleting your history…", async()=>{ await HG.deleteHistory(); for (const k in HGP) delete HGP[k]; HGW.rec = null; }, "History deleted", "Could not delete. Try again."); return; }
   if (id==="hg-delacc"){
     if (!confirm("Delete your account? Your profile, friends and game history will be removed for good.")) return;
     if ((prompt("Type DELETE to confirm.")||"").trim().toUpperCase() !== "DELETE"){ toast("Cancelled."); return; }
     const prov = (HG.user.providerData||[]).map(x=>x.providerId); let pw = "";
     if (!prov.includes("google.com") && prov.includes("password")){ pw = prompt("Enter your password to confirm."); if (!pw){ toast("Cancelled."); return; } }
-    try{ toast("Deleting…"); await HG.deleteAccount(pw); S.hgOpen = false; toast("Your account was deleted."); render(); }
-    catch(e){ console.warn(e); toast(e.code==="auth/wrong-password"||e.code==="auth/invalid-credential" ? "Wrong password." : e.code==="auth/popup-closed-by-user" ? "Cancelled." : "Could not delete the account. Sign in again and retry."); }
+    const dr = await hgWork("Deleting your account…", ()=>HG.deleteAccount(pw), "Account deleted", e=>e.code==="auth/wrong-password"||e.code==="auth/invalid-credential" ? "Wrong password." : e.code==="auth/popup-closed-by-user" ? "Cancelled." : "Could not delete the account. Sign in again and retry.");
+    if (dr.ok){ S.hgOpen = false; render(); }
     return; }
-  const run = async f => { HGS.busy = true; HGS.err = ""; render(); try{ await f(); S.hgOpen = false; }catch(e){ HGS.err = HGERR[e.code] != null ? HGERR[e.code] : "Could not sign in. Try again."; console.warn(e); } HGS.busy = false; render(); };
+  const run = async f => { HGS.busy = true; HGS.err = ""; render(); const bz = hgBusy("Signing in…"); try{ await f(); S.hgOpen = false; }catch(e){ HGS.err = HGERR[e.code] != null ? HGERR[e.code] : "Could not sign in. Try again."; console.warn(e); } await bz.ok(); HGS.busy = false; render(); };
   if (id==="hg-google") return run(()=>HG.google());
   const em = ($("#hg-email")||{}).value||"", pw = ($("#hg-pass")||{}).value||"", nm = (($("#hg-name")||{}).value||"").trim();
   if (id==="hg-reset"){ if (!em){ HGS.err="Type your email first."; render(); return; } try{ await HG.reset(em.trim()); toast("Password reset email sent."); }catch(e){ HGS.err = HGERR[e.code] || "Could not send the email."; render(); } return; }
@@ -6108,24 +6143,27 @@ async function hgAddFriend(code){
   code = String(code||"").replace(/[^A-Za-z0-9]/g,"").toUpperCase();
   if (code.length !== 6){ toast("Friend codes have 6 characters."); return; }
   if (code === hgFC()){ toast("That is your own code."); return; }
-  try{
+  const r = await hgWork("Looking for your friend…", async()=>{
     const t = await HG.lookupCode(code);
-    if (!t){ toast("No player has this code."); return; }
+    if (!t) return {fail:"No player has this code."};
     const so = hgSoc(), f = so.friends.find(x=>x.uid===t.uid), o = so.out.find(x=>x.uid===t.uid), inc = so.inc.find(x=>x.uid===t.uid);
-    if (f){ toast(t.name + " is already your friend."); return; }
-    if (o){ toast("Request already sent to " + t.name + "."); return; }
-    if (inc){ await HG.acceptReq(inc.pid); toast("You and " + t.name + " are now friends."); return; }
-    await HG.sendRequest(t.uid, t.name); toast("Request sent to " + t.name + "."); if (window.HGPush) HGPush.ping(t.uid, "friend");
-    const i = $("#hg-fcode"); if (i) i.value = "";
-  }catch(e){ console.warn(e); toast("Could not add. Check the code and your connection."); }
+    if (f) return {info:t.name + " is already your friend."};
+    if (o) return {info:"Request already sent to " + t.name + "."};
+    if (inc){ await HG.acceptReq(inc.pid); return {done:"You and " + t.name + " are now friends."}; }
+    await HG.sendRequest(t.uid, t.name); if (window.HGPush) HGPush.ping(t.uid, "friend");
+    return {done:"Request sent to " + t.name + "."};
+  }, r=>r && r.done, "Could not add. Check the code and your connection.");
+  const i = $("#hg-fcode"); if (i && r.ok) i.value = "";
 }
 const HGINV = {};   // friends already invited in this room
 async function hgInviteFriend(uid){
   const HG = window.HG; if (!HG || !HG.user || !S.code) return;
   const f = hgSoc().friends.find(x=>x.uid===uid); if (!f) return;
-  try{ await HG.sendInvite(uid, { fromName:(HG.profile&&HG.profile.name)||S.name||"A friend", code:S.code, pw:S.pw||"", kind:S.kind||(S.V&&S.V.kind)||"badam", ts:Date.now() });
-    HGINV[S.code+uid] = 1; toast("Invite sent to " + f.name + "."); if (window.HGPush) HGPush.ping(uid, "invite", "invited you to " + ((GAME_INFO[S.kind]||{}).name || "a game")); render(); }
-  catch(e){ console.warn(e); toast("Could not send the invite."); }
+  const r = await hgWork("Inviting " + f.name + "…", async()=>{
+    await HG.sendInvite(uid, { fromName:(HG.profile&&HG.profile.name)||S.name||"A friend", code:S.code, pw:S.pw||"", kind:S.kind||(S.V&&S.V.kind)||"badam", ts:Date.now() });
+    if (window.HGPush) HGPush.ping(uid, "invite", "invited you to " + ((GAME_INFO[S.kind]||{}).name || "a game"));
+  }, "Invite sent to " + f.name, "Could not send the invite.");
+  if (r.ok) HGINV[S.code+uid] = 1; render();
 }
 function hgRoomPeople(){
   const me = hgUid(); if (!me) return [];
@@ -6145,12 +6183,11 @@ function hgInviteList(){
 }
 async function hgRoomAdd(uid, name){
   const HG = window.HG; if (!HG || !HG.user){ toast("Sign in first."); return; }
-  try{
-    const inc = hgSoc().inc.find(x=>x.uid===uid);
-    if (inc){ await HG.acceptReq(inc.pid); toast("You and " + name + " are now friends."); }
-    else { await HG.sendRequest(uid, name); toast("Request sent to " + name + "."); if (window.HGPush) HGPush.ping(uid, "friend"); }
-    render();
-  }catch(e){ console.warn(e); toast("Could not send the request."); }
+  const inc = hgSoc().inc.find(x=>x.uid===uid);
+  await hgWork(inc ? "Accepting…" : "Sending the request…", async()=>{
+    if (inc) await HG.acceptReq(inc.pid); else { await HG.sendRequest(uid, name); if (window.HGPush) HGPush.ping(uid, "friend"); }
+  }, inc ? "You and " + name + " are now friends" : "Request sent to " + name, "Could not send the request.");
+  render();
 }
 
 /* ---- Help & FAQ assistant (keyword matching, no server). Unknown questions go to support by email. ---- */
@@ -6187,7 +6224,7 @@ function hgHelpAnswer(q){
 function hgHelpMail(){
   const u = (window.HG && window.HG.user) || null, p = (window.HG && window.HG.profile) || {};
   const q = HGH.last || "(describe the problem here)";
-  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v78")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
+  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v79")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
   return "mailto:" + HG_SUPPORT + "?subject=" + encodeURIComponent("House of Games help: " + String(q).slice(0, 60)) + "&body=" + encodeURIComponent(body.slice(0, 1800));
 }
 function hgHelpSheet(){
@@ -6272,10 +6309,15 @@ async function hgInviteGroup(gid){
   const HG = window.HG, g = hgGroup(gid), me = hgUid(); if (!HG || !g || !S.code){ toast("Create or join a room first."); return; }
   const others = (g.members||[]).filter(u=>u!==me); if (!others.length) return;
   const rec = { fromName:(HG.profile&&HG.profile.name)||S.name||"A friend", code:S.code, pw:S.pw||"", kind:S.kind||(S.V&&S.V.kind)||"badam", ts:Date.now(), gid };
-  const res = await Promise.allSettled(others.map(u=>HG.sendInvite(u, rec)));
-  const ok = res.filter(r=>r.status==="fulfilled").length;
-  if (ok){ others.forEach((u,i)=>{ if (res[i].status==="fulfilled") HGINV[S.code+u] = 1; }); if (window.HGPush) HGPush.pingGroup(gid, "ginv", "invited the group to play " + ((GAME_INFO[rec.kind]||{}).name || "a game")); }
-  toast(ok === others.length ? "Invited everyone in " + g.name + "." : ok ? "Invited " + ok + " of " + others.length + " people." : "Could not send the invites."); render();
+  const r = await hgWork("Inviting " + g.name + "…", async()=>{
+    const res = await Promise.allSettled(others.map(u=>HG.sendInvite(u, rec)));
+    const ok = res.filter(x=>x.status==="fulfilled").length;
+    if (!ok) throw new Error("none");
+    others.forEach((u,i)=>{ if (res[i].status==="fulfilled") HGINV[S.code+u] = 1; });
+    if (window.HGPush) HGPush.pingGroup(gid, "ginv", "invited the group to play " + ((GAME_INFO[rec.kind]||{}).name || "a game"));
+    return {ok, all:others.length};
+  }, r=>r.ok === r.all ? "Invited everyone in " + g.name : "Invited " + r.ok + " of " + r.all + " people", "Could not send the invites.");
+  render();
 }
 async function hgGroupClick(id, el){
   const HG = window.HG;
@@ -6285,23 +6327,24 @@ async function hgGroupClick(id, el){
   if (id==="hg-gcreate"){
     const nm = (($("#hg-gname")||{}).value||"").trim().slice(0,24), uids = Object.keys(HGN.sel);
     if (HGN.busy) return; if (!nm){ toast("Give the group a name."); return; } if (!uids.length) return;
-    HGN.busy = true; el.disabled = true;
-    const fr = hgSoc().friends, names = {}; uids.forEach(u=>{ const f = fr.find(x=>x.uid===u); names[u] = f ? f.name : "Player"; });
-    try{
-      const r = await HG.groupCreate(nm, uids, names), gid = r.gid;
-      HGN.sel = {}; HGN.name = ""; toast("Group created."); hgGroupOpen(gid, r.done);
-      r.done.then(()=>{ if (window.HGPush) uids.forEach(u=>HGPush.pingGroup(gid, "gadd", "", u)); })
-        .catch(e=>{ console.warn(e); toast("Could not create the group. Only your friends can be added."); if (HGG.gid === gid){ hgGroupStop(); S.hgOpen = "friends"; render(); } });
-    }catch(e){ console.warn(e); toast("Could not create the group. Only your friends can be added."); }
-    HGN.busy = false; try{ el.disabled = false; }catch(e){}
+    HGN.busy = true;
+    const rr = await hgWork("Creating your group…", async()=>{ const r = await HG.groupCreate(nm, uids, names); await r.done; return r; }, "Group created", "Could not create the group. Only your friends can be added.");
+    HGN.busy = false;
+    if (rr.ok){ const gid = rr.r.gid; HGN.sel = {}; HGN.name = ""; hgGroupOpen(gid); if (window.HGPush) uids.forEach(u=>HGPush.pingGroup(gid, "gadd", "", u)); }
     return; }
   if (id==="hg-gopen"){ hgGroupOpen(el.dataset.gid); return; }
   if (id==="hg-gsend"){ hgGroupSend(); const i = $("#hg-gmsg"); if (i) i.focus(); return; }
   if (id==="hg-ginv"){ hgInviteGroup(el.dataset.gid); return; }
-  if (id==="hg-gadd"){ try{ await HG.groupAdd(el.dataset.gid, el.dataset.uid, el.dataset.name); if (window.HGPush) HGPush.pingGroup(el.dataset.gid, "gadd", "", el.dataset.uid); toast(el.dataset.name + " added."); render(); }catch(e){ console.warn(e); toast("Could not add. Only your friends can join, up to " + HG_GMAX + " people."); } return; }
-  if (id==="hg-grm"){ if (!confirm("Remove this person from the group?")) return; try{ await HG.groupRemove(el.dataset.gid, el.dataset.uid); render(); }catch(e){ toast("Could not remove. Try again."); } return; }
-  if (id==="hg-gleave"){ if (!confirm("Leave this group?")) return; try{ hgGroupStop(); await HG.groupRemove(el.dataset.gid, hgUid()); S.hgOpen = "friends"; render(); }catch(e){ toast("Could not leave. Try again."); } return; }
-  if (id==="hg-gdel"){ if (!confirm("Delete this group for everyone?")) return; try{ hgGroupStop(); await HG.groupDelete(el.dataset.gid); S.hgOpen = "friends"; render(); toast("Group deleted."); }catch(e){ toast("Could not delete. Try again."); } return; }
+  if (id==="hg-gadd"){ const g = el.dataset.gid, u = el.dataset.uid, n = el.dataset.name;
+    await hgWork("Adding " + n + "…", async()=>{ await HG.groupAdd(g, u, n); if (window.HGPush) HGPush.pingGroup(g, "gadd", "", u); }, n + " added", "Could not add. Only your friends can join, up to " + HG_GMAX + " people."); render(); return; }
+  if (id==="hg-grm"){ if (!confirm("Remove this person from the group?")) return;
+    await hgWork("Removing…", ()=>HG.groupRemove(el.dataset.gid, el.dataset.uid), "Removed", "Could not remove. Try again."); render(); return; }
+  if (id==="hg-gleave"){ if (!confirm("Leave this group?")) return; const g = el.dataset.gid; hgGroupStop();
+    const r = await hgWork("Leaving the group…", ()=>HG.groupRemove(g, hgUid()), "You left the group", "Could not leave. Try again.");
+    if (r.ok) S.hgOpen = "friends"; else hgGroupOpen(g); render(); return; }
+  if (id==="hg-gdel"){ if (!confirm("Delete this group for everyone?")) return; const g = el.dataset.gid; hgGroupStop();
+    const r = await hgWork("Deleting the group…", ()=>HG.groupDelete(g), "Group deleted", "Could not delete. Try again.");
+    if (r.ok) S.hgOpen = "friends"; else hgGroupOpen(g); render(); return; }
 }
 
 /* ---- direct messages between friends (disappear after 24 hours) ---- */
