@@ -5,6 +5,14 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function pairId(a, b) { return a < b ? a + "_" + b : b + "_" + a; }
 
+    function fok(a, b) { return get(/databases/$(database)/documents/friends/$(pairId(a, b))).data.status == "ok"; }
+    // every member of a group must be the owner, already in the group, or a confirmed friend of the owner
+    function mok(m, old, owner, i) { return m.size() <= i || m[i] == owner || m[i] in old || fok(owner, m[i]); }
+    function membersOk(m, old, owner) {
+      return mok(m, old, owner, 0) && mok(m, old, owner, 1) && mok(m, old, owner, 2) && mok(m, old, owner, 3) && mok(m, old, owner, 4)
+        && mok(m, old, owner, 5) && mok(m, old, owner, 6) && mok(m, old, owner, 7) && mok(m, old, owner, 8) && mok(m, old, owner, 9);
+    }
+
     // Each user reads and writes only their own profile and game history.
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
@@ -45,7 +53,12 @@ service cloud.firestore {
       allow create, update: if signedIn()
         && request.resource.data.from == request.auth.uid
         && id == request.auth.uid + "_" + request.resource.data.to
-        && get(/databases/$(database)/documents/friends/$(pairId(request.auth.uid, request.resource.data.to))).data.status == "ok";
+        && (
+          (request.resource.data.get("gid", null) is string
+            && request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.gid)).data.members
+            && request.resource.data.to in get(/databases/$(database)/documents/groups/$(request.resource.data.gid)).data.members)
+          || fok(request.auth.uid, request.resource.data.to)
+        );
       allow delete: if signedIn() && (request.auth.uid == resource.data.to || request.auth.uid == resource.data.from);
     }
 
@@ -69,6 +82,47 @@ service cloud.firestore {
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 500
           && get(/databases/$(database)/documents/friends/$(pid)).data.status == "ok";
+      }
+    }
+
+    // Groups: up to 10 people, created by one owner who can only add their own confirmed friends.
+    match /groups/{gid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
+        && request.resource.data.members.size() >= 2 && request.resource.data.members.size() <= 10
+        && request.resource.data.members.toSet().size() == request.resource.data.members.size()
+        && request.auth.uid in request.resource.data.members
+        && membersOk(request.resource.data.members, [], request.auth.uid);
+      allow update: if signedIn() && request.auth.uid in resource.data.members && (
+        // any member: the last-message preview
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(["last"]) && request.resource.data.last.from == request.auth.uid)
+        // a member leaving
+        || (resource.data.owner != request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["members", "names"])
+            && !(request.auth.uid in request.resource.data.members)
+            && request.resource.data.members.size() == resource.data.members.size() - 1
+            && request.resource.data.members.toSet().difference(resource.data.members.toSet()).size() == 0)
+        // the owner: rename, remove people, add friends
+        || (resource.data.owner == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["members", "names", "name"])
+            && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24
+            && request.auth.uid in request.resource.data.members
+            && request.resource.data.members.size() <= 10
+            && request.resource.data.members.toSet().size() == request.resource.data.members.size()
+            && membersOk(request.resource.data.members, resource.data.members, request.auth.uid))
+      );
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+
+      match /msgs/{mid} {
+        allow read, delete: if signedIn() && request.auth.uid in get(/databases/$(database)/documents/groups/$(gid)).data.members;
+        allow create: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/groups/$(gid)).data.members
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500;
       }
     }
   }

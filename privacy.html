@@ -46,6 +46,7 @@
 <h2>5. Services that process your data</h2>
 <ul>
   <li><b>Google Firebase</b> (Authentication and Cloud Firestore). Our database is located in Mumbai, India (asia-south1). Google acts as our data processor.</li>
+  <li><b>Groups</b> store the group name, its members and their names, and the messages for 24 hours. Group members can see each other's names.</li>
   <li><b>Google Gmail (Apps Script)</b> sends one welcome email to the address you sign up with. Your email address and name are passed to it for that single message, and nothing else is stored there.</li>
   <li><b>Cloudflare Workers</b> deliver notifications if you turn them on. It stores your push address and passes the sender's name and a short message preview to your phone through your phone maker's push service (Google, Apple or Mozilla).</li>
   <li><b>GitHub Pages</b> hosts the app. Like any web host, it can see your IP address when you open the app.</li>

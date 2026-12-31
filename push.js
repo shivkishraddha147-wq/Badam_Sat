@@ -73,6 +73,14 @@
         post("/notify", { to: to, type: type, text: text || "" }).catch(function () {});
       } catch (e) {}
     },
+    // group notifications: the Worker looks up the members itself (type: gmsg, ginv or gadd; "to" only for gadd)
+    pingGroup: function (gid, type, text, to) {
+      try {
+        if (!PUSH_URL || !uid()) return;
+        if (type === "gmsg") { var k = gid + type, now = Date.now(); if (recent[k] && now - recent[k] < 1500) return; recent[k] = now; }
+        post("/notify", { gid: gid, type: type, text: text || "", to: to || "" }).catch(function () {});
+      } catch (e) {}
+    },
     // new account: ask the Worker to send the welcome email (once per account, never blocks sign-up)
     welcome: function (name) { try { if (!PUSH_URL || !window.HG || !window.HG.idToken) return; post("/welcome", { name: String(name || "").slice(0, 20) }).catch(function () {}); } catch (e) {} },
     refresh: async function () {

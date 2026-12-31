@@ -108,6 +108,24 @@ async function readFriendDoc(token, a, b) {
   return { status: f.status && f.status.stringValue, from: f.from && f.from.stringValue, names };
 }
 
+
+async function readGroupDoc(token, gid) {
+  const r = await fetch("https://firestore.googleapis.com/v1/projects/" + PROJECT + "/databases/(default)/documents/groups/" + gid, { headers: { Authorization: "Bearer " + token } });
+  if (!r.ok) return null;
+  const f = (await r.json()).fields || {};
+  const members = ((f.members && f.members.arrayValue && f.members.arrayValue.values) || []).map(v => v.stringValue).filter(Boolean);
+  const names = {}; const nf = (f.names && f.names.mapValue && f.names.mapValue.fields) || {};
+  for (const k of Object.keys(nf)) names[k] = nf[k].stringValue || "";
+  return { name: f.name && f.name.stringValue, owner: f.owner && f.owner.stringValue, members, names };
+}
+async function deliver(env, to, payload, ttl) {
+  const subs = await loadSubs(env, to);
+  let sent = 0; const dead = [];
+  await Promise.all(subs.map(async s => { try { const r = await sendPush(env, s, payload, ttl); if (r.ok) sent++; else if (r.status === 404 || r.status === 410) dead.push(s.endpoint); } catch (e) {} }));
+  if (dead.length) { const keep = subs.filter(x => !dead.includes(x.endpoint)); if (keep.length) await env.PUSH_KV.put("s:" + to, JSON.stringify(keep)); else await env.PUSH_KV.delete("s:" + to); }
+  return sent;
+}
+
 /* ---------- routes ---------- */
 async function handle(req, env) {
   const origin = req.headers.get("Origin") || "", url = new URL(req.url);
@@ -135,6 +153,26 @@ async function handle(req, env) {
     const subs = await loadSubs(env, me.uid), keep = subs.filter(x => x.endpoint !== body.endpoint);
     if (keep.length !== subs.length) { if (keep.length) await env.PUSH_KV.put("s:" + me.uid, JSON.stringify(keep)); else await env.PUSH_KV.delete("s:" + me.uid); }
     return json({ ok: true }, 200, origin);
+  }
+  if (url.pathname === "/notify" && body.gid) {
+    const gid = String(body.gid), type = body.type;
+    if (!/^[A-Za-z0-9]{10,40}$/.test(gid) || !["gmsg", "ginv", "gadd"].includes(type)) return json({ error: "request" }, 400, origin);
+    const g = await readGroupDoc(auth.replace(/^Bearer /, ""), gid);
+    if (!g || !g.members.includes(me.uid)) return json({ error: "not in group" }, 403, origin);
+    const gname = clean(g.name, 24) || "Group", who = clean(g.names[me.uid], 20) || "A friend", text = clean(body.text, 100);
+    let targets, payload, ttl = 86400;
+    if (type === "gadd") {
+      const to = String(body.to || "");
+      if (g.owner !== me.uid || to === me.uid || !g.members.includes(to)) return json({ error: "request" }, 400, origin);
+      targets = [to]; payload = { t: "House of Games", b: who + " added you to the group " + gname, tag: "ga-" + gid };
+    } else {
+      targets = g.members.filter(u => u !== me.uid);
+      payload = type === "gmsg" ? { t: gname, b: who + ": " + (text || "Sent a message"), tag: "g-" + gid } : { t: gname, b: who + " " + (text || "invited the group to play"), tag: "gi-" + gid };
+      if (type === "ginv") ttl = 900;
+    }
+    let sent = 0;
+    for (const u of targets.slice(0, 10)) sent += await deliver(env, u, payload, ttl);
+    return json({ ok: true, sent }, 200, origin);
   }
   if (url.pathname === "/notify") {
     const to = String(body.to || ""), type = body.type;
