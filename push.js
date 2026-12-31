@@ -73,6 +73,8 @@
         post("/notify", { to: to, type: type, text: text || "" }).catch(function () {});
       } catch (e) {}
     },
+    // new account: ask the Worker to send the welcome email (once per account, never blocks sign-up)
+    welcome: function (name) { try { if (!PUSH_URL || !window.HG || !window.HG.idToken) return; post("/welcome", { name: String(name || "").slice(0, 20) }).catch(function () {}); } catch (e) {} },
     refresh: async function () {
       try {
         if (!API.ready() || Notification.permission !== "granted" || ls.get(flag()) !== "1") return;

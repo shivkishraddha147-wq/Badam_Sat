@@ -28,3 +28,15 @@ The `VAPID_PRIVATE` value is a secret. Do not put it in GitHub or share it. To m
 
 ## Free limits (check Cloudflare for current numbers)
 Workers: about 100,000 requests a day. KV: about 100,000 reads and 1,000 writes a day. Writes happen only when a phone turns notifications on, so this is plenty for ~100 players.
+
+
+## Welcome email (optional)
+
+New accounts get one welcome email, sent through a Google Apps Script web app (free, about 100 mails a day from a normal Gmail).
+
+1. Open script.google.com signed in as the sending Gmail, make a new project and paste `welcome-mail.gs`.
+2. Project Settings > Script properties > add `MAIL_SECRET` with a long random text.
+3. Deploy > New deployment > type Web app > Execute as Me > Who has access: Anyone. Authorize when asked. Copy the Web app URL.
+4. In the Worker: Settings > Variables and Secrets add `MAIL_URL` (Text, the Web app URL) and `MAIL_SECRET` (Secret, the same text as step 2). Deploy.
+
+Until both are set, the Worker quietly skips the welcome email.

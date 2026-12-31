@@ -6147,7 +6147,7 @@ function hgHelpAnswer(q){
 function hgHelpMail(){
   const u = (window.HG && window.HG.user) || null, p = (window.HG && window.HG.profile) || {};
   const q = HGH.last || "(describe the problem here)";
-  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v74")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
+  const body = `Hi House of Games team,\n\nMy problem:\n${q}\n\nWhat I was doing:\n\n\n--- details (please keep) ---\nName: ${p.name || S.name || ""}\nSigned in: ${u ? "yes (" + (u.email || "") + ")" : "no"}\nRoom code: ${S.code || "-"}\nGame: ${S.kind || "-"}\nApp version: ${(window.HG_VER || "hog-v75")}\nTime: ${new Date().toString()}\nDevice: ${navigator.userAgent}\n`;
   return "mailto:" + HG_SUPPORT + "?subject=" + encodeURIComponent("House of Games help: " + String(q).slice(0, 60)) + "&body=" + encodeURIComponent(body.slice(0, 1800));
 }
 function hgHelpSheet(){
@@ -6741,11 +6741,11 @@ const firebaseConfig = {
     HG.friends = []; HG.invites = []; HG.chats = [];
     HG.google = async () => {
       const prov = new A.GoogleAuthProvider();
-      try{ await A.signInWithPopup(auth, prov); }
+      try{ const r = await A.signInWithPopup(auth, prov); try{ const ai = A.getAdditionalUserInfo(r); if (ai && ai.isNewUser && window.HGPush) window.HGPush.welcome(r.user.displayName); }catch(e){} }
       catch(e){ if (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment") await A.signInWithRedirect(auth, prov); else throw e; }
     };
     HG.emailIn = (em, pw) => A.signInWithEmailAndPassword(auth, em, pw);
-    HG.emailUp = async (em, pw, name) => { await fsReady; const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); };
+    HG.emailUp = async (em, pw, name) => { await fsReady; const c = await A.createUserWithEmailAndPassword(auth, em, pw); await A.updateProfile(c.user, {displayName:name}); await ensureProfile(c.user, name); await ensureCode(); window.dispatchEvent(new Event("hg-auth")); try{ if (window.HGPush) window.HGPush.welcome(name); }catch(e){} };
     HG.reset = em => A.sendPasswordResetEmail(auth, em);
     HG.setName = async name => { const u = auth.currentUser; await A.updateProfile(u, {displayName:name}); await F.setDoc(F.doc(db, "users", u.uid), {name}, {merge:true}); HG.profile.name = name; cacheProf(); if (HG.profile.friendCode){ try{ await F.setDoc(F.doc(db, "codes", HG.profile.friendCode), {uid:u.uid, name}); }catch(e){} } };
     const delAll = async q => { const sn = await F.getDocs(q); await Promise.all(sn.docs.map(d => F.deleteDoc(d.ref))); };

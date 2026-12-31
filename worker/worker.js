@@ -51,7 +51,7 @@ async function verifyIdToken(token) {
   const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64uDec(parts[2]), te.encode(parts[0] + "." + parts[1]));
   const now = Math.floor(Date.now() / 1000);
   if (!ok || claims.aud !== PROJECT || claims.iss !== "https://securetoken.google.com/" + PROJECT || !claims.sub || claims.exp < now || claims.iat > now + 300) throw new Error("claims");
-  return { uid: claims.sub };
+  return { uid: claims.sub, email: claims.email || "", name: claims.name || "" };
 }
 
 /* ---------- Web Push (RFC 8291 encryption, RFC 8292 VAPID) ---------- */
@@ -153,6 +153,17 @@ async function handle(req, env) {
     await Promise.all(subs.map(async s => { try { const r = await sendPush(env, s, payload, ttl); if (r.ok) sent++; else if (r.status === 404 || r.status === 410) dead.push(s.endpoint); } catch (e) {} }));
     if (dead.length) { const keep = subs.filter(x => !dead.includes(x.endpoint)); if (keep.length) await env.PUSH_KV.put("s:" + to, JSON.stringify(keep)); else await env.PUSH_KV.delete("s:" + to); }
     return json({ ok: true, sent }, 200, origin);
+  }
+  if (url.pathname === "/welcome") {
+    // one welcome email per account, sent through a small Google Apps Script web app (see welcome-mail.gs)
+    if (!env.MAIL_URL || !env.MAIL_SECRET || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(me.email)) return json({ ok: true, sent: false }, 200, origin);
+    if (await env.PUSH_KV.get("w:" + me.uid)) return json({ ok: true, sent: false }, 200, origin);
+    await env.PUSH_KV.put("w:" + me.uid, "1");
+    try {
+      const r = await fetch(env.MAIL_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret: env.MAIL_SECRET, to: me.email, name: clean(body.name, 20) || clean(me.name, 20) || "there" }), redirect: "follow" });
+      if (!r.ok) throw new Error("mail " + r.status);
+    } catch (e) { await env.PUSH_KV.delete("w:" + me.uid); return json({ ok: false }, 502, origin); }
+    return json({ ok: true, sent: true }, 200, origin);
   }
   return json({ error: "not found" }, 404, origin);
 }
