@@ -5,7 +5,7 @@
 */
 (function () {
   "use strict";
-  var PUSH_URL = "";   // example: "https://hog-push.yourname.workers.dev"   (set after deploying the Worker)
+  var PUSH_URL = "https://hog-push.gappagames147.workers.dev";
   var VAPID_PUBLIC = "BHyakvEuTHgGt6UMo5PF4JDlf1LeqJzgpwJzvnETrApjUMdIaKbVRuNlfhhg-LTdiLmhF0LwwMd-J_C_ZhL9hVk";
 
   var ls = {
