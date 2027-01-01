@@ -11,7 +11,7 @@ function doPost(e) {
     if (!secret || d.secret !== secret) return out("denied");
     var to = String(d.to || "");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return out("bad");
-    var name = String(d.name || "there").replace(/[<>&"]/g, "").slice(0, 20) || "there";
+    var name = String(d.name || "there").replace(/[^A-Za-z0-9\u00C0-\u024F\u0900-\u097F \-']/g, "").slice(0, 20).trim() || "there";
     var link = "https://shivkishraddha147-wq.github.io/Badam_Sat/";
     var text = "Hi " + name + ",\n\nWelcome to House of Games! Your account is ready.\n\n" +
       "Play card, board and party games with friends in a private room:\n" +

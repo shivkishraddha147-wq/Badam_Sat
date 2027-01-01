@@ -890,7 +890,7 @@ const TEAMED = k => !!(GAME_INFO[k] && GAME_INFO[k].teams);
 const AUTO_MS = 1800;
 const tn = t => t ? "B" : "A";
 function ids(n){ return Array.from({length:n},(_,i)=>i); }
-function nextIdx(g, i, dir, skipFn){ const n = g.players.length; let k = i; do { k = (k + (dir||1) + n) % n; } while (skipFn && skipFn(k)); return k; }
+function nextIdx(g, i, dir, skipFn){ const n = g.players.length; let k = i, z = 0; do { k = (k + (dir||1) + n) % n; } while (skipFn && skipFn(k) && ++z <= n); return k; }
 function strip(items){
   return `<div class="opps">${items.map(o=>`<div class="opp ${o.turn?"turn":""}" ${o.turn?`data-pn="${esc(o.name)}"`:""}><div class="n">${esc(o.name)}</div><div class="c">${o.sub}</div>${o.extra||""}</div>`).join("")}</div>`;
 }
@@ -934,7 +934,7 @@ function pattiNew(players, v, round, chips, dealer){
   const out = chips.map(c=>c < PT.BOOT), hands = players.map(()=>[]);
   let k = 0; const c2 = chips.slice(); let pot = 0;
   ids(n).forEach(i=>{ if (!out[i]){ hands[i] = deck.slice(k,k+3); k += 3; c2[i] -= PT.BOOT; pot += PT.BOOT; } });
-  let t = dealer; do { t = (t+1) % n; } while (out[t]);
+  let t = dealer, z = 0; do { t = (t+1) % n; } while (out[t] && ++z <= n);
   const g = { kind:"patti", v, phase:"bet", players, chips:c2, hands, seen:players.map(()=>false), folded:out.slice(), out, pot, stake:PT.BOOT,
     turn:t, dealer, round, reveal:null, result:null, log:[], hist:[] };
   addLog(g, `Hand ${round}: everyone put ${PT.BOOT} in as the boot. ${players[t].name} acts first`);
@@ -952,9 +952,9 @@ function pattiAct(G, i, m){
     g.phase = (g.round >= PT.HANDS || elig <= 1) ? "matchEnd" : "handEnd";
     addLog(g, `${nm(w)} won the pot${by==="show"?" at the show":""}`);
   };
-  const advance = ()=>{ let t = g.turn; do { t = (t+1) % n; } while (g.folded[t]); g.turn = t; };
+  const advance = ()=>{ let t = g.turn, z = 0; do { t = (t+1) % n; } while (g.folded[t] && ++z <= n); g.turn = t; };
   if (g.phase === "handEnd" && m.a === "next"){
-    let d = g.dealer; do { d = (d+1) % n; } while (g.chips[d] < PT.BOOT);
+    let d = g.dealer, z = 0; do { d = (d+1) % n; } while (g.chips[d] < PT.BOOT && ++z <= n);
     return pattiNew(g.players, g.v+1, g.round+1, g.chips, d);
   }
   if (g.phase === "matchEnd" && m.a === "newmatch") return pattiNew(g.players, g.v+1, 1, g.players.map(()=>PT.START), 0);
@@ -2533,6 +2533,8 @@ function pzStop(g){ g.auto = false; g.dl = 0; }
 function pzWrap(def){ const o = Object.assign({}, def, { act:(G,i,m)=>{ const r = def.act(G,i,m); return r ? pzFix(r) : r; } }); if (def.auto) o.auto = G=>pzFix(def.auto(G)); return o; }
 const PZT = {key:"", t0:0};
 function pzTmr(g, secs){ const key = g.kind+":"+g.round+":"+g.phase+":"+(g.tk||0); if (PZT.key !== key){ PZT.key = key; PZT.t0 = Date.now(); } return `<span class="tmr" data-end="${PZT.t0+secs*1000}">⏱</span>`; }
+window.addEventListener("unhandledrejection", e=>{ try{ console.warn("unhandled", e.reason); e.preventDefault(); }catch(x){} });
+window.addEventListener("error", e=>{ try{ console.warn("error", e.message); }catch(x){} });
 setInterval(()=>{ document.querySelectorAll(".tmr").forEach(e=>{ const l = Math.max(0, Math.ceil((+e.dataset.end-Date.now())/1000)); e.textContent = "⏱ "+l+"s"; e.classList.toggle("low", l<=10); }); }, 400);
 function pzIn(id, ph, btn, a, max, attrs){ return `<div class="pin"><input id="${id}" maxlength="${max||40}" placeholder="${ph}" autocomplete="off" enterkeyhint="send"><button class="btn" data-pa="${a}" data-in="${id}" ${attrs||""}>${btn}</button></div>`; }
 function pzScores(V){ const g = V.g, o = ids(g.players.length).sort((a,b)=>(g.pts?g.pts[b]-g.pts[a]:0)||(g.wins?g.wins[b]-g.wins[a]:0));
@@ -5242,7 +5244,7 @@ function startHost(name, opt){
     if (probe){
       setTimeout(()=>{
         if (S.mq !== mq) return;
-        if (seen){ const sv = JSON.parse(lsGet("bs_host")||"null"); killMq(); S.G = null; S.seats = []; S.snap = sv; startGuest(name, sv ? sv.code : S.code, true); }
+        if (seen){ let sv = null; try{ sv = JSON.parse(lsGet("bs_host")||"null"); }catch(e){} killMq(); S.G = null; S.seats = []; S.snap = sv; startGuest(name, sv ? sv.code : S.code, true); }
         else begin();
       }, 2500);
     } else begin();

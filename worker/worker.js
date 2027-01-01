@@ -196,11 +196,18 @@ async function handle(req, env) {
     // one welcome email per account, sent through a small Google Apps Script web app (see welcome-mail.gs)
     if (!env.MAIL_URL || !env.MAIL_SECRET || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(me.email)) return json({ ok: true, sent: false }, 200, origin);
     if (await env.PUSH_KV.get("w:" + me.uid)) return json({ ok: true, sent: false }, 200, origin);
+    // abuse guards: one mail per address ever, and a global daily cap (Gmail allows ~100/day)
+    const ek = "we:" + me.email.toLowerCase(), dk = "wd:" + new Date().toISOString().slice(0, 10);
+    if (await env.PUSH_KV.get(ek)) return json({ ok: true, sent: false }, 200, origin);
+    const dn = parseInt(await env.PUSH_KV.get(dk) || "0", 10) || 0;
+    if (dn >= 60) return json({ ok: true, sent: false }, 200, origin);
     await env.PUSH_KV.put("w:" + me.uid, "1");
+    await env.PUSH_KV.put(ek, "1");
+    await env.PUSH_KV.put(dk, String(dn + 1), { expirationTtl: 172800 });
     try {
-      const r = await fetch(env.MAIL_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret: env.MAIL_SECRET, to: me.email, name: clean(body.name, 20) || clean(me.name, 20) || "there" }), redirect: "follow" });
+      const r = await fetch(env.MAIL_URL, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ secret: env.MAIL_SECRET, to: me.email, name: (String(clean(body.name, 20) || clean(me.name, 20) || "").replace(/[^\p{L}\p{N} \-']/gu, "").trim() || "there") }), redirect: "follow" });
       if (!r.ok) throw new Error("mail " + r.status);
-    } catch (e) { await env.PUSH_KV.delete("w:" + me.uid); return json({ ok: false }, 502, origin); }
+    } catch (e) { await env.PUSH_KV.delete("w:" + me.uid); await env.PUSH_KV.delete(ek); return json({ ok: false }, 502, origin); }
     return json({ ok: true, sent: true }, 200, origin);
   }
   return json({ error: "not found" }, 404, origin);
