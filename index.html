@@ -630,6 +630,17 @@ body.hidecards .dock .actions{display:none}
 .dkl b{display:inline-block;width:14px;opacity:.25}.dkl b.on{opacity:1;color:#b3122b}
 td.good{background:#e4f4de}td.bad{background:#fbe4e1}td small{opacity:.6}
 
+html[data-fest="xmas"]{--bg:#e6eedf;--bg2:#f5faf0;--maroon:#a3142c;--gold:#c79a1e;--gold-soft:#efdf9c}
+html[data-fest="newyear"]{--bg:#e4e3f4;--bg2:#f3f1ff;--maroon:#3d2b8e;--gold:#dfa42a;--gold-soft:#f6e3a6}
+html[data-fest="valentine"]{--bg:#fbe1e8;--bg2:#fff0f4;--maroon:#ad1d4c;--gold:#e0789b;--gold-soft:#fbd0dc}
+.festbar{margin:8px auto 0;display:inline-block;padding:6px 14px;border-radius:999px;background:var(--maroon);color:#fff;font-weight:700;font-size:14px;letter-spacing:.2px}
+#snowbox{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+#snowbox i{position:absolute;top:-24px;color:#fff;text-shadow:0 0 3px #5d7396,0 0 1px #5d7396;font-style:normal;animation:snowfall linear infinite}
+@keyframes snowfall{to{transform:translate3d(36px,110vh,0) rotate(200deg)}}
+#passcover{position:fixed;inset:0;z-index:2147483000;background:linear-gradient(#3a0a12,#12070a);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+#passcover h2{font-size:30px;margin:0;color:#ffd76a}
+#passcover .btn{max-width:320px;width:100%}
+#ppswitch{position:fixed;left:10px;bottom:14px;z-index:9000;width:auto;padding:8px 14px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 </style>
 </head>
 <body>
@@ -5144,7 +5155,7 @@ function pub(topic, obj){ try{ if (S.mq && S.mq.connected) S.mq.publish(topic, J
 const toSeat = (tok, obj) => pub(base()+"/g/"+tok, obj);
 const toHost = obj => pub(base()+"/h", Object.assign({tok:S.token}, obj));
 
-function myIdx(){ return S.seats.findIndex(s=>s.token===S.token); }
+function myIdx(){ return S.local ? (S.lc||0) : S.seats.findIndex(s=>s.token===S.token); }
 function viewFor(i){
   const g = S.G;
   return {
@@ -5173,14 +5184,16 @@ function sendBig(send, obj){
   (function next(){ if (i >= n) return; send({t:"vc", id, i, n, d:str.slice(i*size,(i+1)*size)}); i++; setTimeout(next, 15); })();
 }
 function saveHost(){
-  if (S.role !== "host") return;
+  if (S.role !== "host" || S.local) return;
   lsSet("bs_host", JSON.stringify(snapshot()));
 }
 function broadcast(){
   S.seq++;
   const snap = snapshot();
   S.seats.forEach((s,i)=>{ if (s.token!==S.token) toSeat(s.token,{t:"view",v:viewFor(i),snap}); });
-  S.V = viewFor(myIdx()); saveHost(); render();
+  S.V = viewFor(myIdx());
+  if (S.local && S.G){ const t = S.G.turn; if (typeof t === "number" && t !== S.lastTurn){ S.lastTurn = t; if (t !== S.lc && S.G.players && S.G.players[t]){ S.lc = t; S.V = viewFor(t); S.cover = true; } } }
+  saveHost(); render();
 }
 
 /* ---- keep the session when someone presses Back or reloads ---- */
@@ -5306,7 +5319,7 @@ function hostGot(m){
   if (!S.seats[i].online){ S.seats[i].online = true; broadcast(); }
   hostAct(i, m);
 }
-function bad(i, msg){ if (S.seats[i].token===S.token) toast(msg); else toSeat(S.seats[i].token,{t:"toast",msg}); }
+function bad(i, msg){ if (S.seats[i].token===S.token || S.local) toast(msg); else toSeat(S.seats[i].token,{t:"toast",msg}); }
 function cleanSty(t){ return fixSty(t||{}); }
 function hostAct(i, m){
   const g = S.G, court = S.kind === "court";
@@ -5359,6 +5372,12 @@ function hostAct(i, m){
       else if (ng){ S.G = ng; broadcast(); if (ng.auto) schedAuto(); }
       else if (g && gm) bad(i, "That move is not allowed now.");
       break; }
+    case "endgame":
+      if (g && S.seats[i] && S.seats[i].token === S.token){
+        S.seats = S.seats.filter(x=>x.token === S.token || x.online);
+        S.G = null; S.sid = null; S.max = Math.max(S.seats.length, GAME_INFO[S.kind].max);
+        broadcast();
+      } break;
     case "emo": hostEmoji(i, m.e); break;
     case "nudge": hostNudge(i, m); break;
     case "chat": {
@@ -5458,13 +5477,14 @@ function roomsGet(){ let a = []; try{ a = JSON.parse(lsGet("bs_rooms")||"[]"); }
 function roomsPut(e){ const a = roomsGet().filter(x=>x.code !== e.code); a.unshift(Object.assign({ts:Date.now()}, e)); lsSet("bs_rooms", JSON.stringify(a.slice(0,5))); }
 function roomsDrop(code){ lsSet("bs_rooms", JSON.stringify(roomsGet().filter(x=>x.code !== code))); }
 function roomsTouch(V){
-  if (!S.role || !S.code || !V) return;
+  if (!S.role || !S.code || !V || S.local) return;
   const nw = Date.now(); if (nw - (S.rtT||0) < 60000 && S.rtC === S.code) return;
   S.rtT = nw; S.rtC = S.code;
   const old = roomsGet().find(x=>x.code === S.code);
   roomsPut({code:S.code, name:S.name, pw:S.pw||"", role:S.role, kind:V.kind || (old&&old.kind) || ""});
 }
 /* a saved room counts only if its host is still publishing the encrypted "alive" message (it is cleared when the host leaves or drops) */
+const PROBEKEY = {};
 function probeRoom(x){
   return new Promise(async res=>{
     let done = false, L = null;
@@ -5472,11 +5492,12 @@ function probeRoom(x){
     try{
       if (!window.mqtt && !relayUrl()) return fin("unknown");
       if (!brokerOf(x.code) && !relayUrl()) return fin("dead");
-      const key = await deriveKey(x.code, x.pw||"");
+      const ck = x.code + "|" + (x.pw||""); PROBEKEY[ck] = PROBEKEY[ck] || deriveKey(x.code, x.pw||"");
+      const key = await PROBEKEY[ck];
       L = openLink(x.code, null, key, ()=>fin("dead"));
-      L.on("connect", ()=>{ L.subscribe(TOPIC+"/"+x.code+"/alive", {qos:0}); setTimeout(()=>fin("dead"), 3500); });
+      L.on("connect", ()=>{ L.subscribe(TOPIC+"/"+x.code+"/alive", {qos:0}); setTimeout(()=>fin("dead"), 1600); });
       L.on("message", (t, p)=>{ try{ const m = p.toString(); if (!m) return fin("dead"); const d = JSON.parse(m); fin(Math.abs(Date.now() - d.t) < 900000 ? "live" : "dead"); }catch(e){} });
-      setTimeout(()=>fin("unknown"), 9000);
+      setTimeout(()=>fin("unknown"), 5000);
     }catch(e){ fin("unknown"); }
   });
 }
@@ -5486,7 +5507,9 @@ async function roomsProbe(){
   S.rpBusy = true; S.rpT = Date.now(); const before_ = Object.keys(S.live||{}).sort().join();
   try{
     const rs = await Promise.all(a.map(probeRoom)); S.live = S.live || {}; 
-    a.forEach((x,i)=>{ if (rs[i] === "live") S.live[x.code] = 1; else { delete S.live[x.code]; if (rs[i] === "dead") roomsDrop(x.code); } });
+    a.forEach((x,i)=>{
+      if (rs[i] === "dead" && x.role === "host"){ let sv = null; try{ sv = JSON.parse(lsGet("bs_host")||"null"); }catch(e){} if (sv && sv.code === x.code && Date.now() - sv.t < 600000) rs[i] = "live"; }
+      if (rs[i] === "live") S.live[x.code] = 1; else { delete S.live[x.code]; if (rs[i] === "dead") roomsDrop(x.code); } });
   }catch(e){}
   S.rpBusy = false;
   const ae = document.activeElement, typing = ae && ae.tagName === "INPUT";
@@ -5507,6 +5530,71 @@ function roomsRejoin(code){
     if (saved && saved.code === x.code && Date.now() - saved.t < ROOM_TTL){ startHost(x.name, {resume:saved}); return; }
   }
   startGuest(x.name, x.code, true);
+}
+
+/* ---- festival themes (dates fixed; add ?fest=xmas / newyear / valentine to the address to preview) ---- */
+function festival(){
+  const q = (location.search.match(/[?&]fest=(\w+)/)||[])[1];
+  if (q === "xmas") return {id:"xmas", msg:"🎄 Merry Christmas!", snow:true};
+  if (q === "newyear") return {id:"newyear", msg:"🎆 Happy New Year!", snow:true};
+  if (q === "valentine") return {id:"valentine", msg:"💝 Happy Valentine's Week", snow:false};
+  const d = new Date(), m = d.getMonth()+1, day = d.getDate();
+  if (m === 12 && day >= 22 && day <= 27) return {id:"xmas", msg:"🎄 Merry Christmas!", snow:true};
+  if ((m === 12 && day >= 30) || (m === 1 && day <= 3)) return {id:"newyear", msg:"🎆 Happy New Year!", snow:true};
+  if (m === 2 && day >= 7 && day <= 14) return {id:"valentine", msg:"💝 Happy Valentine's Week", snow:false};
+  return null;
+}
+function festSync(){
+  try{
+    const f = festival(); document.documentElement.dataset.fest = f ? f.id : "";
+    let box = document.getElementById("snowbox");
+    const on = !!(f && f.snow && CFG.snow !== false && !(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches));
+    if (on && !box){ box = document.createElement("div"); box.id = "snowbox"; box.setAttribute("aria-hidden","true");
+      box.innerHTML = Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;animation-duration:${7+(i*13)%8}s;animation-delay:${-((i*29)%10)}s;font-size:${10+(i*7)%12}px">❄</i>`).join(""); document.body.appendChild(box); }
+    else if (!on && box) box.remove();
+  }catch(e){}
+}
+const festBar = () => { const f = festival(); return f ? `<div class="festbar">${f.msg}</div>` : ""; };
+festSync(); setInterval(festSync, 3600000);
+
+/* ---- Pass & Play: one phone, everybody takes turns ---- */
+function ppSheet(){
+  const gt = S.gameType, info = GAME_INFO[gt], n = Math.min(info.max, Math.max(info.min, S.ppN || info.min)); S.ppN = n;
+  const nm = S.ppNames || [];
+  return `<div class="veil" id="ppveil"><div class="sheet" role="dialog" aria-label="Pass and Play"><button class="xbtn" id="pp-close" aria-label="Close">✕</button>
+    <h2>👥 Pass &amp; Play</h2><div class="note">${esc(info.name)} on one phone. When it is the next person's turn, the screen hides so nobody sees your cards. No internet room needed.</div>
+    ${info.min!==info.max?`<label>How many players?</label><div class="seg">${Array.from({length:info.max-info.min+1},(_,k)=>k+info.min).map(k=>`<button data-ppn="${k}" class="${k===n?"on":""}">${k}</button>`).join("")}</div>`:`<div class="note">${esc(info.name)} is played by ${info.min} players.</div>`}
+    ${Array.from({length:n},(_,i)=>`<div><label for="pp-n${i}">Player ${i+1}${TEAMED(gt)?` (team ${i%2?"B":"A"})`:""}</label><input id="pp-n${i}" maxlength="20" autocomplete="off" value="${esc(nm[i]||"")}" placeholder="Player ${i+1}"></div>`).join("")}
+    <button class="btn" id="pp-go" style="margin-top:10px">Start game</button></div></div>`;
+}
+function ppNames(){ const n = S.ppN || 2; S.ppNames = Array.from({length:n},(_,i)=>{ const e = document.getElementById("pp-n"+i); return e ? e.value.trim().slice(0,20) : ((S.ppNames||[])[i]||""); }); return S.ppNames; }
+function startLocal(){
+  const gt = S.gameType, names = ppNames().map((x,i)=>x || "Player "+(i+1));
+  killMq(); S.ppOpen = false;
+  S.role = "host"; S.local = true; S.name = names[0]; S.code = "LOCAL"; S.kind = gt; S.target = 5; S.penalty = gt==="satte" ? 5 : 0; S.max = names.length;
+  S.G = null; S.seq = 0; S.chat = []; S.sid = null; S.pw = ""; S.setup = false; S.V = null; S.cover = false; S.lastTurn = null;
+  S.seats = names.map((nm,i)=>({token:i===0?S.token:newToken(), name:nm, uid:null, online:true, host:i===0, last:0, team:TEAMED(gt)?i%2:undefined}));
+  S.lc = 0; enterRoomUI(); keepAwake();
+  hostAct(0, {t:"start"});
+  if (!S.G){ leave(); return; }
+  S.cover = true; render();
+}
+function localSwitch(i){ S.lc = i; S.V = viewFor(i); S.cover = true; S.ppPick = false; render(); }
+function coverSync(){
+  let el = document.getElementById("passcover");
+  const V = S.V;
+  if (!S.local || !S.role || !V || !S.cover){ if (el) el.remove(); return; }
+  if (!el){ el = document.createElement("div"); el.id = "passcover"; document.body.appendChild(el); }
+  const nm = esc((V.seats[V.me]||{}).name || "");
+  const html = S.ppPick
+    ? `<h2>Who is playing now?</h2>${V.seats.map((x,i)=>`<button class="btn ${i===V.me?"gold":""}" data-pps="${i}">${esc(x.name)}</button>`).join("")}`
+    : `<div style="font-size:54px">📱</div><h2>Pass the phone to<br>${nm}</h2><div class="note" style="color:#e8d9c0">Only ${nm} should look at the screen.</div><button class="btn gold" id="pp-ready">I am ${nm}. Show my cards</button><button class="btn ghost" id="pp-pick">Someone else is playing</button>`;
+  if (el.dataset.h !== html){ el.dataset.h = html; el.innerHTML = html; }
+}
+function ppSwitchBtn(){
+  let b = document.getElementById("ppswitch"); const on = S.local && S.role && S.V && S.V.g && !S.cover;
+  if (on && !b){ b = document.createElement("button"); b.id = "ppswitch"; b.className = "btn small gold"; b.textContent = "🔄 Pass the phone"; document.body.appendChild(b); }
+  else if (!on && b) b.remove();
 }
 
 /* share the result as a picture (WhatsApp status / chat) */
@@ -5687,6 +5775,7 @@ function leave(){
   }
   S.role=null; S.V=null; S.G=null; S.seats=[]; S.status=""; S.setup=false;
   S.selected=null; S.scoresOpen=false; S.settingsOpen=false; S.dismissed=0; S.chat=[]; S.unread=0; S.chatOpen=false;
+  S.local = false; S.cover = false; S.ppPick = false; S.lc = 0; coverSync(); ppSwitchBtn();
   S.wasMyTurn=false; clearTimeout(resolveT); clearTimeout(autoT); S.seq=0; S.rtt=null; S.lastPong=0; S.resume=false; S.hostAlive=false;
   if (S.code) roomsDrop(S.code);
   lsSet("bs_sess", null); lsSet("bs_host", null); lsSet("bs_snap", null); S.snap = null;
@@ -5955,6 +6044,7 @@ function settingsHTML(){ const invH = S.role && S.code && !S.setup ? inviteHTML(
     <h2>Settings</h2>
     <div class="note">These apply to this device only. Each player chooses their own.</div>
     ${invH}
+    ${(festival()&&festival().snow)?`<label class="sw" for="cfg-snow"><span>Falling snow ❄<br><span class="note">Only during the Christmas and New Year days</span></span><input type="checkbox" id="cfg-snow" ${CFG.snow!==false?"checked":""}></label>`:""}
     ${isCard?`<label class="sw" for="cfg-hints"><span>Show hints<br><span class="note">Highlight the cards you can play and dim the rest</span></span><input type="checkbox" id="cfg-hints" ${CFG.hints?"checked":""}></label>`:""}
     <label class="sw" for="cfg-vib"><span>Vibrate on my turn<br><span class="note">Android phones only. iPhone does not allow web pages to vibrate</span></span><input type="checkbox" id="cfg-vib" ${CFG.vibrate?"checked":""}></label>
     <div class="note">Away alerts: if you switch apps or lock the screen, you stay in the room for 3 minutes. When it is your turn you get a notification (allow notifications when asked). ${("Notification" in window)?(Notification.permission==="granted"?"Notifications are on.":Notification.permission==="denied"?"Notifications are blocked in your browser settings.":"Tap anywhere in a room to be asked."):"This browser has no notifications."}</div>
@@ -6547,7 +6637,7 @@ function renderHome(){
   const gt = S.gameType, info = GAME_INFO[gt];
   return `
   ${hgMenuBtn()}
-  <div class="hero"><img class="logo" src="logo-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>
+  <div class="hero"><img class="logo" src="logo-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>${festBar()}
     <p>Card and board games with friends. Private rooms, hidden hands, chat and reactions.</p></div>
   ${hgAccountHTML()}
   ${roomsHomeHTML()}
@@ -6557,6 +6647,7 @@ function renderHome(){
     <details class="log rules"><summary>Full rules of ${info.name}</summary><div class="rulebody">${rulesFor(gt)}</div></details>
     <div><label for="name">Your name</label><input id="name" maxlength="20" autocomplete="nickname" value="${esc(S.name)}" placeholder="e.g. Asha"></div>
     <button class="btn" id="create">Create a ${info.name} room</button>
+    <button class="btn ghost" id="pp-open" style="margin-top:8px">👥 Pass &amp; Play on this phone</button>
   </div>
   <div class="panel">
     <div class="row">
@@ -6815,16 +6906,24 @@ function renderOverlay(V){
   return "";
 }
 let lastG = 0;
+/* someone dropped in the middle of a game: the host decides to keep waiting or to end the game and continue with whoever is left */
+function dropBar(V){
+  if (!V || !V.g || !V.seats) return "";
+  const off = V.seats.filter(x=>!x.online && !x.host).map(x=>esc(x.name));
+  if (!off.length || S.local) return "";
+  const host = V.seats[V.me] && V.seats[V.me].host;
+  return `<div class="status" style="display:flex;flex-direction:column;gap:6px">⚠ ${off.join(", ")} ${off.length>1?"have":"has"} left or lost connection. They can rejoin with the same name.${host?`<div class="actions"><button class="btn small ghost" id="dropwait">Keep waiting</button><button class="btn small" id="endgame">End game, continue with the rest</button></div>`:`<span class="note">The host can end the game if they do not come back.</span>`}</div>`;
+}
 function render(){
   const app = $("#app"), ov = $("#overlay"), V = S.V;
   const stage = stageOf(V);
   if (stage !== lastG){ S.dismissed = 0; lastG = stage; }
-  const typing = (S.settingsOpen||S.hgOpen) && ov.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+  const typing = (S.settingsOpen||S.hgOpen||S.ppOpen) && ov.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
   app.className = V && V.g ? "ingame" : "";
   if (!S.role){
     app.innerHTML = S.setup ? renderSetup() : renderHome();
     if (S.hgOpen !== "chat") hgChatStop();
-    if (!typing) ov.innerHTML = S.settingsOpen ? settingsHTML() : S.hgOpen ? hgSheet() : "";
+    if (!typing) ov.innerHTML = S.settingsOpen ? settingsHTML() : S.hgOpen ? hgSheet() : S.ppOpen ? ppSheet() : "";
     return;
   }
   const status = S.status ? `<div class="status">${esc(S.status)}</div>` : "";
@@ -6845,13 +6944,14 @@ function render(){
   const ae = document.activeElement, keep = {};
   if (ae && ae.tagName==="INPUT" && app.contains(ae) && ae.id) keep.f = {id:ae.id, a:ae.selectionStart, b:ae.selectionEnd};
   app.querySelectorAll("input[id]").forEach(x=>{ if (!x.disabled && x.value) keep[x.id] = x.value; });
-  app.innerHTML = status + (g ? (court ? renderCourt(V) : GAMES[V.kind] ? GAMES[V.kind].render(V) : renderGame(V)) : renderLobby(V));
+  app.innerHTML = status + dropBar(V) + (g ? (court ? renderCourt(V) : GAMES[V.kind] ? GAMES[V.kind].render(V) : renderGame(V)) : renderLobby(V));
   Object.keys(keep).forEach(k=>{ if (k==="f") return; const x = document.getElementById(k); if (x && !x.disabled && !x.value) x.value = keep[k]; });
   if (keep.f){ const x = document.getElementById(keep.f.id); if (x && !x.disabled){ try{ x.focus({preventScroll:true}); x.setSelectionRange(keep.f.a, keep.f.b); }catch(e){} } }
   updateNet(); updatePred(); hgWatch(V); hgLoadPast(V);
   try{ const gm = S.V && GAMES[S.V.kind]; if (gm && gm.after) gm.after(S.V); }catch(e){}
   if (g && g.notice && S.lastNotice !== g.notice.id){ if (S.lastNotice !== undefined) fakeNotice(g.notice); S.lastNotice = g.notice.id; } else if (g && S.lastNotice === undefined) S.lastNotice = 0;
   if (!typing) ov.innerHTML = renderOverlay(V);
+  coverSync(); ppSwitchBtn();
   { const gi = GAME_INFO[V.kind], notCard = !!(gi && (gi.cat||"card")!=="card");
     const fin = !!(g && (g.phase==="matchEnd" || (V.kind==="bluff" && g.phase==="gameEnd") || (notCard && (g.phase==="gameEnd" || g.phase==="end" || (g.phase==="done" && g.winner!=null && g.winner>=0)))));
     if (fin && !S.celeb){ const h = document.querySelector("#overlay .champ h2"), w = g.winner!=null && g.winner>=0 && V.seats[g.winner] ? V.seats[g.winner].name+" wins" : (g.end && g.end.title) || "Game over"; celebrate(h ? h.textContent : w); S.shareTxt = h ? h.textContent : w; try{ notePlay(V); hgBoardUpdate(V); }catch(e){} }
@@ -6907,6 +7007,16 @@ document.addEventListener("click", e=>{
   if (el.dataset.trump != null){ act({t:"trump", suit:Number(el.dataset.trump)}); return; }
   if (el.dataset.count){ S.setupN = Number(el.dataset.count); render(); return; }
   if (el.dataset.rj){ roomsRejoin(el.dataset.rj); return; }
+  if (id==="pp-open"){ S.ppOpen = true; S.ppNames = []; S.ppN = 0; render(); return; }
+  if (id==="pp-close"){ S.ppOpen = false; render(); return; }
+  if (el.dataset.ppn){ ppNames(); S.ppN = Number(el.dataset.ppn); render(); return; }
+  if (id==="pp-go"){ startLocal(); return; }
+  if (id==="pp-ready"){ S.cover = false; render(); return; }
+  if (id==="pp-pick"){ S.ppPick = true; coverSync(); return; }
+  if (el.dataset.pps != null){ localSwitch(Number(el.dataset.pps)); return; }
+  if (id==="ppswitch"){ S.cover = true; S.ppPick = true; render(); return; }
+  if (id==="endgame"){ if (confirm("End this game and go back to the lobby with the players who are still here?")) act({t:"endgame"}); return; }
+  if (id==="dropwait"){ const b = el.closest(".status"); if (b) b.remove(); return; }
   if (el.dataset.lang){ CFG.lang = el.dataset.lang; saveCfg(); document.querySelectorAll(".rulebody").forEach(b=>{ const k = (b.querySelector(".rbody")||{}).dataset; if (k) b.innerHTML = rulesFor(k.kind); }); return; }
   if (el.dataset.face || el.dataset.back){ if (el.dataset.face) CFG.face = okF(el.dataset.face); if (el.dataset.back) CFG.back = (el.dataset.back==='custom' && !okImg(CFG.backImg)) ? CFG.back : okB(el.dataset.back); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.inv){ inviteAct(el.dataset.inv); return; }
@@ -6973,6 +7083,7 @@ document.addEventListener("change", e=>{
   if (id==="cfg-relay"){ lsSet("bs_relay", e.target.value.trim()); toast("Saved. It applies to rooms you create or join next."); return; }
   if (id==="pen") act({t:"penalty", v:Number(e.target.value)});
   else if (id==="cfg-hints"){ CFG.hints = e.target.checked; saveCfg(); render(); }
+  else if (id==="cfg-snow"){ CFG.snow = e.target.checked; saveCfg(); festSync(); }
   else if (id==="cfg-vib"){ CFG.vibrate = e.target.checked; saveCfg(); if (CFG.vibrate && navigator.vibrate) navigator.vibrate(120); }
   else if (id==="cfg-fx"){ CFG.fx = e.target.checked; saveCfg(); if (CFG.fx) sfx("roll"); }
   else if (id==="cfg-shake"){ CFG.shake = e.target.checked; saveCfg(); if (CFG.shake) shakeInit(); }
@@ -7000,13 +7111,7 @@ window.mqttReady.then(ok=>{
   }
   let sess = null; try{ sess = JSON.parse(lsGet("bs_sess")||"null"); }catch(e){}
   if (!sess || !sess.code || !sess.name) return;
-  if (roomsGet().length > 1){ render(); return; }   // several rooms: the player picks on the home screen
-  S.pw = sess.pw || "";
-  if (sess.role === "host"){
-    let saved = null; try{ saved = JSON.parse(lsGet("bs_host")||"null"); }catch(e){}
-    if (saved && saved.code === sess.code && Date.now() - saved.t < 6*3600*1000) startHost(sess.name, {resume:saved});
-    else lsSet("bs_sess", null);
-  } else startGuest(sess.name, sess.code, true);
+  render();   // never jump back into a room on start: the home screen offers Quick Rejoin for rooms that are still live
 });
 </script>
 <script src="push.js" defer></script>
