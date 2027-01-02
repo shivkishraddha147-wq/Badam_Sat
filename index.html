@@ -5413,6 +5413,38 @@ function fakeNotice(n){
   box.appendChild(d); setTimeout(()=>{ try{ d.remove(); }catch(x){} }, 4200);
   if (CFG.vibrate && navigator.vibrate){ try{ navigator.vibrate(120); }catch(e){} }
 }
+/* share the result as a picture (WhatsApp status / chat) */
+function shareBtn(on, V){
+  let b = document.getElementById("sharewin");
+  if (!on){ if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement("button"); b.id = "sharewin"; b.className = "btn"; b.textContent = "📤 Share result";
+  b.style.cssText = "position:fixed;right:12px;bottom:14px;z-index:99999;box-shadow:0 4px 14px rgba(0,0,0,.35);width:auto;padding:10px 16px";
+  b.onclick = ()=>shareResult(V);
+  document.body.appendChild(b);
+}
+async function shareResult(V){
+  const title = String(S.shareTxt || "Game over").slice(0, 60), gi = GAME_INFO[V && V.kind], gname = gi ? gi.name : "House of Games";
+  const link = location.origin + location.pathname, text = title + " in " + gname + "! Play with me on House of Games: " + link;
+  try{
+    const W = 720, H = 720, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const c = cv.getContext("2d");
+    const gr = c.createLinearGradient(0,0,W,H); gr.addColorStop(0,"#5a1a12"); gr.addColorStop(1,"#1d0d08"); c.fillStyle = gr; c.fillRect(0,0,W,H);
+    c.strokeStyle = "#ffd76a"; c.lineWidth = 6; c.strokeRect(24,24,W-48,H-48);
+    c.textAlign = "center"; c.fillStyle = "#ffd76a"; c.font = "120px serif"; c.fillText("🏆", W/2, 220);
+    c.fillStyle = "#fff"; c.font = "bold 56px sans-serif";
+    const words = title.split(" "); let line = "", y = 330; const lines = [];
+    words.forEach(w=>{ const t = line ? line+" "+w : w; if (c.measureText(t).width > W-140 && line){ lines.push(line); line = w; } else line = t; }); lines.push(line);
+    lines.slice(0,3).forEach(l=>{ c.fillText(l, W/2, y); y += 68; });
+    c.fillStyle = "#ffd76a"; c.font = "36px sans-serif"; c.fillText(gname, W/2, y + 20);
+    c.fillStyle = "#e8d9c0"; c.font = "30px sans-serif"; c.fillText("House of Games · play with friends, no money", W/2, H-90);
+    c.font = "24px sans-serif"; c.fillText(location.host + location.pathname, W/2, H-50);
+    const blob = await new Promise(res=>cv.toBlob(res, "image/png"));
+    const f = blob && new File([blob], "result.png", {type:"image/png"});
+    if (f && navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], text}); return; }
+  }catch(e){ if (e && e.name === "AbortError") return; }
+  if (navigator.share){ navigator.share({text}).catch(()=>{}); return; }
+  window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+}
 function celebrate(text){
   try{
     const old = document.getElementById("winbanner"); if (old) old.remove();
@@ -6483,7 +6515,8 @@ function renderLobby(V){
       return x ? `<div class="seat on"><small>Seat ${i+1}${x.online?"":" · offline"}</small><b>${esc(x.name)}${i===V.me?" (you)":""}</b></div>`
                : `<div class="seat"><small>Seat ${i+1}</small><span class="note">Waiting…</span></div>`; }).join("")}</div>`;
   }
-  const rules = `<details class="log rules"><summary>Full rules of ${info.name}</summary><div class="rulebody">${rulesFor(V.kind)}</div></details>`;
+  const firstRules = !lsGet("bs_rs_"+V.kind);
+  const rules = `<details class="log rules"${firstRules?" open":""}><summary>${firstRules?"New here? How to play ":"Full rules of "}${info.name}</summary><div class="rulebody">${rulesFor(V.kind)}</div></details>`;
   const startLabel = ready ? ({court:"Start match",dehla:"Start match",patti:"Deal the first hand",rummy:"Deal",uno:"Deal",teendo:"Deal"}[V.kind] || "Deal game 1") : (teamed ? "Needs two players on each team" : `Waiting for ${max-n} more`);
   return `
   <div class="top"><div class="brand">${info.name}</div>${chatBtn()}<button class="btn ghost small" id="settings">Settings</button><button class="btn ghost small" id="leave">Leave</button></div>
@@ -6700,6 +6733,7 @@ function render(){
     return;
   }
   const g = V.g, court = V.kind === "court";
+  if (g && !lsGet("bs_rs_"+V.kind)) lsSet("bs_rs_"+V.kind, "1");
   const mine = !!(g && myTurnNow(V));
   if (mine && !S.wasMyTurn) notifyTurn();
   if (!mine && S.wasMyTurn) document.title = baseTitle;
@@ -6717,8 +6751,8 @@ function render(){
   if (!typing) ov.innerHTML = renderOverlay(V);
   { const gi = GAME_INFO[V.kind], notCard = !!(gi && (gi.cat||"card")!=="card");
     const fin = !!(g && (g.phase==="matchEnd" || (V.kind==="bluff" && g.phase==="gameEnd") || (notCard && (g.phase==="gameEnd" || g.phase==="end" || (g.phase==="done" && g.winner!=null && g.winner>=0)))));
-    if (fin && !S.celeb){ const h = document.querySelector("#overlay .champ h2"), w = g.winner!=null && g.winner>=0 && V.seats[g.winner] ? V.seats[g.winner].name+" wins" : (g.end && g.end.title) || "Game over"; celebrate(h ? h.textContent : w); }
-    S.celeb = fin; }
+    if (fin && !S.celeb){ const h = document.querySelector("#overlay .champ h2"), w = g.winner!=null && g.winner>=0 && V.seats[g.winner] ? V.seats[g.winner].name+" wins" : (g.end && g.end.title) || "Game over"; celebrate(h ? h.textContent : w); S.shareTxt = h ? h.textContent : w; }
+    S.celeb = fin; shareBtn(fin, V); }
 }
 
 /* ================= events ================= */
