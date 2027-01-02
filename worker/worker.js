@@ -149,8 +149,18 @@ async function handle(req, env) {
     }
     return json({ ok: true }, 200, origin);
   }
+  if (url.pathname === "/prefs") {
+    // daily-reminder info: time zone, favourite game (display name) and when the player last played
+    const tz = String(body.tz || "").slice(0, 60);
+    try { new Date().toLocaleString("en-GB", { timeZone: tz }); } catch (e) { return json({ error: "tz" }, 400, origin); }
+    const now = Date.now(), last = Math.min(now, Math.max(now - 400 * 864e5, Number(body.last) || 0));
+    const old = await env.PUSH_KV.getWithMetadata("p:" + me.uid), om = (old && old.metadata) || {};
+    await env.PUSH_KV.put("p:" + me.uid, "1", { metadata: { tz, fav: clean(body.fav, 30).replace(/[^\p{L}\p{N} '&\-]/gu, ""), last, dn: om.dn || "", dl: om.dl || 0 } });
+    return json({ ok: true }, 200, origin);
+  }
   if (url.pathname === "/unsubscribe") {
     const subs = await loadSubs(env, me.uid), keep = subs.filter(x => x.endpoint !== body.endpoint);
+    if (!keep.length) await env.PUSH_KV.delete("p:" + me.uid);
     if (keep.length !== subs.length) { if (keep.length) await env.PUSH_KV.put("s:" + me.uid, JSON.stringify(keep)); else await env.PUSH_KV.delete("s:" + me.uid); }
     return json({ ok: true }, 200, origin);
   }
@@ -213,4 +223,47 @@ async function handle(req, env) {
   return json({ error: "not found" }, 404, origin);
 }
 
-export default { fetch: (req, env) => handle(req, env).catch(() => json({ error: "server" }, 500, req.headers.get("Origin") || "")) };
+/* ---------- daily reminders (Cron Trigger, every 10 minutes) ---------- */
+const EVENING = [
+  (g) => ["Your " + g + " table is empty \ud83c\udccf", g + " is waiting for you. Just one round?"],
+  () => ["Time to play! \ud83c\udfb2", "Your friends are bored. Call them for a quick game."],
+  (g) => ["Chai ho gayi? \u2615", "Ab ek round " + g + " ho jaye."],
+  (g) => ["The cards miss you \ud83d\udc94", g + " is asking where you went."],
+  (g) => ["Aaj ka game baaki hai!", "Ek round " + g + ", bas 10 minute."],
+  () => ["Bored? \ud83d\ude34", "Open House of Games and invite a friend. Winner gets bragging rights."],
+];
+const LAPSED = [
+  (g) => ["Kahan ho? \ud83d\udc40", g + " bhi udaas hai. Ek round khelo?"],
+  () => ["We saved your seat", "Your table is still warm. Come and play."],
+  (g) => [g + " says hi \ud83d\udc4b", "It has been a few days. Your friends want a rematch."],
+];
+function localParts(ms, tz) {
+  const d = new Date(ms);
+  return { date: d.toLocaleDateString("en-CA", { timeZone: tz }), hour: parseInt(d.toLocaleString("en-GB", { timeZone: tz, hour: "numeric", hour12: false }), 10) % 24 };
+}
+function pickLine(list, uid, date, g) { let h = 0; for (const c of uid + date) h = (h * 31 + c.charCodeAt(0)) >>> 0; return list[h % list.length](g); }
+async function daily(env, budget) {
+  const now = Date.now(); let cursor, done = 0;
+  do {
+    const l = await env.PUSH_KV.list({ prefix: "p:", cursor });
+    for (const k of l.keys) {
+      if (done >= budget) return;
+      const m = k.metadata || {}, uid = k.name.slice(2);
+      if (!m.tz || !m.last) continue;
+      let now_, lastp;
+      try { now_ = localParts(now, m.tz); lastp = localParts(m.last, m.tz); } catch (e) { continue; }
+      if (m.dn === now_.date) continue;
+      const idle = now - m.last, g = m.fav || "a game";
+      let line = null;
+      if (now_.hour === 19 && lastp.date !== now_.date && idle < 21 * 864e5) line = pickLine(EVENING, uid, now_.date, g);
+      else if (now_.hour === 13 && idle > 3 * 864e5 && idle < 21 * 864e5 && now - (m.dl || 0) > 3 * 864e5) line = pickLine(LAPSED, uid, now_.date, g);
+      if (!line) continue;
+      done++;
+      await deliver(env, uid, { t: line[0], b: line[1], tag: "daily" }, 6 * 3600);
+      await env.PUSH_KV.put(k.name, "1", { metadata: Object.assign({}, m, { dn: now_.date, dl: now_.hour === 13 ? now : (m.dl || 0) }) });
+    }
+    cursor = l.list_complete ? undefined : l.cursor;
+  } while (cursor);
+}
+
+export default { scheduled: (ev, env, ctx) => { ctx.waitUntil(daily(env, 12).catch(() => {})); }, fetch: (req, env) => handle(req, env).catch(() => json({ error: "server" }, 500, req.headers.get("Origin") || "")) };

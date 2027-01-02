@@ -40,3 +40,10 @@ New accounts get one welcome email, sent through a Google Apps Script web app (f
 4. In the Worker: Settings > Variables and Secrets add `MAIL_URL` (Text, the Web app URL) and `MAIL_SECRET` (Secret, the same text as step 2). Deploy.
 
 Until both are set, the Worker quietly skips the welcome email.
+
+
+## Daily reminders (optional, needs one extra setting)
+The Worker can send one friendly reminder a day ("Badam Sat is waiting for you"): at 7 pm local time if the player has not played that day, and a gentle nudge at 1 pm after 3 quiet days. It stops after 3 weeks of silence.
+1. Worker -> **Settings -> Trigger Events -> Add -> Cron Trigger**, value `*/10 * * * *` (every 10 minutes). Save.
+2. Redeploy `worker.js`. Nothing else to set. Players switch it off with the Notifications toggle in Settings.
+The Worker stores only the player's time zone, favourite game name and last-play time (in KV, key `p:<uid>`).

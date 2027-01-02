@@ -5216,6 +5216,7 @@ function startHost(name, opt){
     S.sid = null; S.seats = [{token:S.token,name,uid:hgUid(),online:true,host:true,last:0,sty:mySty(),team:TEAMED(S.kind)?0:undefined}];
   }
   lsSet("bs_sess", JSON.stringify({role:"host", code:S.code, name, pw:S.pw||""}));
+  roomsPut({code:S.code, name, pw:S.pw||"", role:"host", kind:S.kind||""});
   S.status = opt.resume ? "Reopening your room…" : "Connecting to the game service…"; S.V = null; render();
   const myCode = S.code;
   deriveKey(S.code, S.pw).then(key=>{
@@ -5413,6 +5414,72 @@ function fakeNotice(n){
   box.appendChild(d); setTimeout(()=>{ try{ d.remove(); }catch(x){} }, 4200);
   if (CFG.vibrate && navigator.vibrate){ try{ navigator.vibrate(120); }catch(e){} }
 }
+/* ---- what the player plays most + when (used for the daily reminder) ---- */
+function notePlay(V){
+  if (!V || !V.kind) return;
+  let pl = {}; try{ pl = JSON.parse(lsGet("bs_plays")||"{}") || {}; }catch(e){}
+  pl[V.kind] = (pl[V.kind]||0) + 1; lsSet("bs_plays", JSON.stringify(pl));
+  const top = Object.keys(pl).sort((a,b)=>pl[b]-pl[a])[0], gi = GAME_INFO[top];
+  if (gi) lsSet("bs_favname", gi.name);
+  lsSet("bs_lastplay", String(Date.now()));
+  try{ if (window.HGPush) HGPush.prefs(false); }catch(e){}
+}
+/* ---- group leaderboard: each player adds their own result to every group they just played with ---- */
+function hgBoardUpdate(V){
+  const HG = window.HG, me = hgUid(); if (!HG || !me || !V || !V.seats) return;
+  const uids = V.seats.map(x=>x.uid).filter(Boolean); if (uids.length < 2) return;
+  const st = V.st, lead = st ? hgLeaders(st.vals, st.low) : [];
+  let won = lead.includes(V.me);
+  if (!st && V.g && typeof V.g.winner === "number" && V.g.winner >= 0) won = V.g.winner === V.me;
+  const mo = new Date().toISOString().slice(0,7);
+  hgGroups().forEach(g=>{
+    const mem = g.members || []; if (!mem.includes(me)) return;
+    if (!uids.some(u=>u!==me && mem.includes(u))) return;
+    const cur = (g.board||{})[me] || {}, same = cur.mo === mo;
+    const e = { n:String((HG.profile&&HG.profile.name)||S.name||"Player").slice(0,20), p:(cur.p||0)+1, w:(cur.w||0)+(won?1:0), mo, mp:(same?(cur.mp||0):0)+1, mw:(same?(cur.mw||0):0)+(won?1:0) };
+    HG.groupScore(g.gid, e).catch(()=>{});
+  });
+}
+function hgBoardHTML(g){
+  const mo = new Date().toISOString().slice(0,7), m = HGG.lb !== "all", b = g.board || {};
+  const rows = (g.members||[]).map(u=>{ const x = b[u] || {}; const same = x.mo === mo; return { n:(g.names||{})[u]||x.n||"Player", w:m ? (same?(x.mw||0):0) : (x.w||0), p:m ? (same?(x.mp||0):0) : (x.p||0), me:u===hgUid() }; })
+    .sort((a,c)=>c.w-a.w || a.p-c.p || a.n.localeCompare(c.n));
+  const medal = ["🥇","🥈","🥉"], played = rows.some(x=>x.p>0);
+  return `<details class="log" id="hg-lb" style="margin-top:8px"${HGG.lbOpen?" open":""}><summary>🏆 Leaderboard${played?` · ${esc(rows[0].n)} leads`:""}</summary>
+    <div class="actions" style="margin:6px 0"><button class="btn small ${m?"":"ghost"}" id="hg-glb" data-m="mo">This month</button><button class="btn small ${m?"ghost":""}" id="hg-glb" data-m="all">All time</button></div>
+    ${played?rows.map((x,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;padding:3px 0"><span>${medal[i]||(i+1)+"."} <b>${esc(x.n)}</b>${x.me?" (you)":""}</span><span class="note">${x.w} wins · ${x.p} played</span></div>`).join(""):`<div class="note">No games yet. Play together in a room and results show up here.</div>`}
+  </details>`;
+}
+document.addEventListener("toggle", e=>{ if (e.target && e.target.id === "hg-lb") HGG.lbOpen = e.target.open; }, true);
+
+/* ---- Quick Rejoin: rooms this phone was in recently ---- */
+const ROOM_TTL = 6*3600*1000;
+function roomsGet(){ let a = []; try{ a = JSON.parse(lsGet("bs_rooms")||"[]"); }catch(e){} if (!Array.isArray(a)) a = []; return a.filter(x=>x && x.code && x.name && Date.now() - x.ts < ROOM_TTL).slice(0,5); }
+function roomsPut(e){ const a = roomsGet().filter(x=>x.code !== e.code); a.unshift(Object.assign({ts:Date.now()}, e)); lsSet("bs_rooms", JSON.stringify(a.slice(0,5))); }
+function roomsDrop(code){ lsSet("bs_rooms", JSON.stringify(roomsGet().filter(x=>x.code !== code))); }
+function roomsTouch(V){
+  if (!S.role || !S.code || !V) return;
+  const nw = Date.now(); if (nw - (S.rtT||0) < 60000 && S.rtC === S.code) return;
+  S.rtT = nw; S.rtC = S.code;
+  const old = roomsGet().find(x=>x.code === S.code);
+  roomsPut({code:S.code, name:S.name, pw:S.pw||"", role:S.role, kind:V.kind || (old&&old.kind) || ""});
+}
+function roomsHomeHTML(){
+  const a = roomsGet(); if (!a.length) return "";
+  const ago = t => { const m = Math.max(1, Math.round((Date.now()-t)/60000)); return m < 60 ? m+" min ago" : Math.round(m/60)+" h ago"; };
+  return `<div class="panel" id="rejoinbox"><h2 class="gname">↩ Quick Rejoin</h2><div class="note">${a.length>1?"Pick the room you want to go back to.":"Your game may still be running."}</div>
+    ${a.map(x=>`<button class="btn gold" data-rj="${esc(x.code)}" style="margin-top:8px;text-align:left"><b>${esc((GAME_INFO[x.kind]||{}).name||"Room")}</b> · ${esc(x.code)} <small style="opacity:.8">· ${ago(x.ts)}</small></button>`).join("")}</div>`;
+}
+function roomsRejoin(code){
+  const x = roomsGet().find(y=>y.code === code); if (!x){ toast("That room is no longer saved."); render(); return; }
+  S.pw = x.pw || ""; S.name = x.name;
+  if (x.role === "host"){
+    let saved = null; try{ saved = JSON.parse(lsGet("bs_host")||"null"); }catch(e){}
+    if (saved && saved.code === x.code && Date.now() - saved.t < ROOM_TTL){ startHost(x.name, {resume:saved}); return; }
+  }
+  startGuest(x.name, x.code, true);
+}
+
 /* share the result as a picture (WhatsApp status / chat) */
 function shareBtn(on, V){
   let b = document.getElementById("sharewin");
@@ -5489,6 +5556,7 @@ function startGuest(name, code, resume){
   S.V = null; S.chat = []; S.status = "Connecting to the game service…";
   if (!S.snap && resume){ try{ const sv = JSON.parse(lsGet("bs_snap")||"null"); if (sv && sv.code === code) S.snap = sv; }catch(e){} }
   lsSet("bs_sess", JSON.stringify({role:"guest", code, name, pw:S.pw||""}));
+  { const o = roomsGet().find(x=>x.code === code); roomsPut({code, name, pw:S.pw||"", role:"guest", kind:(o&&o.kind)||""}); }
   render();
   deriveKey(code, S.pw).then(key=>{
   if (S.role !== "guest" || S.code !== code) return;
@@ -5591,6 +5659,7 @@ function leave(){
   S.role=null; S.V=null; S.G=null; S.seats=[]; S.status=""; S.setup=false;
   S.selected=null; S.scoresOpen=false; S.settingsOpen=false; S.dismissed=0; S.chat=[]; S.unread=0; S.chatOpen=false;
   S.wasMyTurn=false; clearTimeout(resolveT); clearTimeout(autoT); S.seq=0; S.rtt=null; S.lastPong=0; S.resume=false; S.hostAlive=false;
+  if (S.code) roomsDrop(S.code);
   lsSet("bs_sess", null); lsSet("bs_host", null); lsSet("bs_snap", null); S.snap = null;
   $("#chatveil").hidden = true;
   render(); drawChat();
@@ -6095,7 +6164,7 @@ async function hgClick(id, el){
   if (id==="hg-toggle"){ HGS.mode = HGS.mode==="up" ? "in" : "up"; HGS.err=""; render(); return; }
   if (id==="hg-friends"){ S.hgOpen="friends"; render(); return; }
   if (id==="hg-help"){ S.hgOpen="help"; render(); return; }
-  if (/^hg-g(new|back|sel|create|open|send|inv|add|rm|leave|del)$/.test(id)) return hgGroupClick(id, el);
+  if (/^hg-g(new|back|sel|create|open|send|inv|add|rm|leave|del|lb)$/.test(id)) return hgGroupClick(id, el);
   if (id==="hg-hsend"){ const i = $("#hg-hin"); if (i){ const v = i.value; i.value = ""; hgHelpAsk(v); i.focus(); } return; }
   if (id==="hg-chat"){ hgChatOpen(el.dataset.pid, el.dataset.uid, el.dataset.name); return; }
   if (id==="hg-chatback"){ S.hgOpen = "friends"; render(); return; }
@@ -6324,6 +6393,7 @@ function hgGroupSheet(){
   const owner = g.owner === me, mem = g.members || [], fr = hgSoc().friends.filter(f=>!mem.includes(f.uid));
   return `<div class="veil" id="hgveil"><div class="sheet" role="dialog" aria-label="Group ${esc(g.name)}"><button class="xbtn" id="hg-gback" aria-label="Back">←</button><h2>${esc(g.name)}</h2>
     <div class="note">${mem.length} members. Messages disappear after 24 hours.</div>
+    ${hgBoardHTML(g)}
     <div id="hg-gmsgs" class="msgs" aria-live="polite"></div>
     <div class="row" style="gap:8px;margin-top:8px"><input id="hg-gmsg" maxlength="500" placeholder="Message the group" autocomplete="off" style="flex:1"><button class="btn small" id="hg-gsend">Send</button></div>
     ${S.code?`<button class="btn small" id="hg-ginv" data-gid="${esc(g.gid)}" style="margin-top:8px">Invite everyone to my room</button>`:`<div class="note" style="margin-top:8px">Create or join a room, then you can invite the whole group in one tap.</div>`}
@@ -6355,6 +6425,7 @@ async function hgInviteGroup(gid){
 }
 async function hgGroupClick(id, el){
   const HG = window.HG;
+  if (id==="hg-glb"){ HGG.lb = el.dataset.m; HGG.lbOpen = true; render(); return; }
   if (id==="hg-gnew"){ HGN.name = ""; HGN.sel = {}; S.hgOpen = "gnew"; render(); return; }
   if (id==="hg-gback"){ hgGroupStop(); S.hgOpen = "friends"; render(); return; }
   if (id==="hg-gsel"){ const u = el.dataset.uid; HGN.name = (($("#hg-gname")||{}).value||HGN.name).slice(0,24); if (HGN.sel[u]) delete HGN.sel[u]; else if (Object.keys(HGN.sel).length < HG_GMAX-1) HGN.sel[u] = 1; else toast("A group can have up to " + HG_GMAX + " people."); render(); return; }
@@ -6450,6 +6521,7 @@ function renderHome(){
   <div class="hero"><img class="logo" src="logo-192.png" alt="House of Games logo" width="72" height="72"><h1>House of Games</h1>
     <p>Card and board games with friends. Private rooms, hidden hands, chat and reactions.</p></div>
   ${hgAccountHTML()}
+  ${roomsHomeHTML()}
   <div class="gtabs" role="tablist"><button data-tab="card" class="${tab==="card"?"on":""}">🃏 Card games</button><button data-tab="board" class="${tab==="board"?"on":""}">🎲 Board games</button><button data-tab="party" class="${tab==="party"?"on":""}">🎉 Party games</button></div>
   <div class="gtiles" role="tablist" aria-label="Choose a game">${Object.keys(GAME_INFO).filter(k=>(GAME_INFO[k].cat||"card")===tab).map(k=>`<button class="gtile ${k===gt?"on":""}" data-gt="${k}" role="tab"><b>${GAME_INFO[k].name}</b><small>${playersLabel(k)}</small></button>`).join("")}</div>
   <div class="panel"><h2 class="gname">${info.name}</h2><div class="note">${info.tag}</div>
@@ -6738,6 +6810,8 @@ function render(){
   if (mine && !S.wasMyTurn) notifyTurn();
   if (!mine && S.wasMyTurn) document.title = baseTitle;
   S.wasMyTurn = mine;
+  if (g){ const nw = Date.now(); if (nw - (S.lpT||0) > 300000){ S.lpT = nw; lsSet("bs_lastplay", String(nw)); } }
+  roomsTouch(V);
   if (PZHOLD){ PZPEND = true; return; }
   const ae = document.activeElement, keep = {};
   if (ae && ae.tagName==="INPUT" && app.contains(ae) && ae.id) keep.f = {id:ae.id, a:ae.selectionStart, b:ae.selectionEnd};
@@ -6751,7 +6825,7 @@ function render(){
   if (!typing) ov.innerHTML = renderOverlay(V);
   { const gi = GAME_INFO[V.kind], notCard = !!(gi && (gi.cat||"card")!=="card");
     const fin = !!(g && (g.phase==="matchEnd" || (V.kind==="bluff" && g.phase==="gameEnd") || (notCard && (g.phase==="gameEnd" || g.phase==="end" || (g.phase==="done" && g.winner!=null && g.winner>=0)))));
-    if (fin && !S.celeb){ const h = document.querySelector("#overlay .champ h2"), w = g.winner!=null && g.winner>=0 && V.seats[g.winner] ? V.seats[g.winner].name+" wins" : (g.end && g.end.title) || "Game over"; celebrate(h ? h.textContent : w); S.shareTxt = h ? h.textContent : w; }
+    if (fin && !S.celeb){ const h = document.querySelector("#overlay .champ h2"), w = g.winner!=null && g.winner>=0 && V.seats[g.winner] ? V.seats[g.winner].name+" wins" : (g.end && g.end.title) || "Game over"; celebrate(h ? h.textContent : w); S.shareTxt = h ? h.textContent : w; try{ notePlay(V); hgBoardUpdate(V); }catch(e){} }
     S.celeb = fin; shareBtn(fin, V); }
 }
 
@@ -6803,6 +6877,7 @@ document.addEventListener("click", e=>{
   if (el.dataset.target){ S.targetN = Number(el.dataset.target); render(); return; }
   if (el.dataset.trump != null){ act({t:"trump", suit:Number(el.dataset.trump)}); return; }
   if (el.dataset.count){ S.setupN = Number(el.dataset.count); render(); return; }
+  if (el.dataset.rj){ roomsRejoin(el.dataset.rj); return; }
   if (el.dataset.lang){ CFG.lang = el.dataset.lang; saveCfg(); document.querySelectorAll(".rulebody").forEach(b=>{ const k = (b.querySelector(".rbody")||{}).dataset; if (k) b.innerHTML = rulesFor(k.kind); }); return; }
   if (el.dataset.face || el.dataset.back){ if (el.dataset.face) CFG.face = okF(el.dataset.face); if (el.dataset.back) CFG.back = (el.dataset.back==='custom' && !okImg(CFG.backImg)) ? CFG.back : okB(el.dataset.back); saveCfg(); if (S.role) act(Object.assign({t:"style"}, mySty())); render(); return; }
   if (el.dataset.inv){ inviteAct(el.dataset.inv); return; }
@@ -6896,6 +6971,7 @@ window.mqttReady.then(ok=>{
   }
   let sess = null; try{ sess = JSON.parse(lsGet("bs_sess")||"null"); }catch(e){}
   if (!sess || !sess.code || !sess.name) return;
+  if (roomsGet().length > 1){ render(); return; }   // several rooms: the player picks on the home screen
   S.pw = sess.pw || "";
   if (sess.role === "host"){
     let saved = null; try{ saved = JSON.parse(lsGet("bs_host")||"null"); }catch(e){}
@@ -7006,6 +7082,7 @@ const firebaseConfig = {
       done.catch(()=>{});
       return {gid:ref.id, done};
     };
+    HG.groupScore = (gid, entry) => F.updateDoc(F.doc(db, "groups", gid), {["board." + HG.user.uid]: entry});
     HG.groupAdd = (gid, uid, name) => F.updateDoc(F.doc(db, "groups", gid), {members:F.arrayUnion(uid), ["names." + uid]:name});
     HG.groupRemove = (gid, uid) => F.updateDoc(F.doc(db, "groups", gid), {members:F.arrayRemove(uid), ["names." + uid]:F.deleteField()});
     HG.groupDelete = async gid => { await delAllSafe(F.collection(db, "groups", gid, "msgs")); await F.deleteDoc(F.doc(db, "groups", gid)); };
@@ -7022,7 +7099,7 @@ const firebaseConfig = {
     HG.saveMatch = rec => F.setDoc(F.doc(db, "users", HG.user.uid, "matches", rec.sid), rec, {merge:true});
     HG.matchesFor = async key => (await F.getDocs(F.query(mcol(), F.where("key","==",key), F.limit(40)))).docs.map(d=>d.data()).sort((a,b)=>b.ts-a.ts);
     HG.recent = async n => (await F.getDocs(F.query(mcol(), F.orderBy("ts","desc"), F.limit(n)))).docs.map(d=>d.data());
-    ["chatOpen","chatSend","chatClear","chatCleanup","lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent","groupCreate","groupAdd","groupRemove","groupDelete","groupOpen","groupSend","groupCleanup"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
+    ["chatOpen","chatSend","chatClear","chatCleanup","lookupCode","sendRequest","acceptReq","removeFriend","sendInvite","delInvite","setName","deleteHistory","deleteAccount","saveMatch","matchesFor","recent","groupCreate","groupScore","groupAdd","groupRemove","groupDelete","groupOpen","groupSend","groupCleanup"].forEach(k => { const f = HG[k]; HG[k] = async (...a) => { await fsReady; return f(...a); }; });
     window.HG = HG;
     const cacheProf = () => { try{ if (HG.user && HG.profile) localStorage.setItem("bs_prof", JSON.stringify({uid:HG.user.uid, p:HG.profile})); }catch(e){} };
     A.onAuthStateChanged(auth, async u => {

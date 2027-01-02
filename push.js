@@ -83,13 +83,29 @@
     },
     // new account: ask the Worker to send the welcome email (once per account, never blocks sign-up)
     welcome: function (name) { try { if (!PUSH_URL || !window.HG || !window.HG.idToken) return; post("/welcome", { name: String(name || "").slice(0, 20) }).catch(function () {}); } catch (e) {} },
+    // daily reminder info (time zone, favourite game, last play). Sent only when notifications are on and something new happened.
+    prefs: function (force) {
+      try {
+        if (!API.ready() || ls.get(flag()) !== "1" || Notification.permission !== "granted") return;
+        var last = Number(ls.get("bs_lastplay") || 0), fav = ls.get("bs_favname") || "", sent = Number(ls.get("bs_prefs_t") || 0), sf = ls.get("bs_prefs_f") || "";
+        if (!last) return;
+        var changed = last > Number(ls.get("bs_prefs_l") || 0) || fav !== sf;
+        if (!force && (!changed || Date.now() - sent < 2 * 3600 * 1000) && Date.now() - sent < 20 * 3600 * 1000) return;
+        var tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+        if (!tz) return;
+        ls.set("bs_prefs_t", String(Date.now())); ls.set("bs_prefs_l", String(last)); ls.set("bs_prefs_f", fav);
+        post("/prefs", { tz: tz, fav: fav, last: last }).catch(function () { ls.set("bs_prefs_t", "0"); });
+      } catch (e) {}
+    },
     refresh: async function () {
       try {
         if (!API.ready() || Notification.permission !== "granted" || ls.get(flag()) !== "1") return;
-        var sub = await getSub(true); await register(sub);
+        var sub = await getSub(true); await register(sub); API.prefs(true);
       } catch (e) {}
     }
   };
   window.HGPush = API;
   window.addEventListener("hg-auth", function () { API.refresh(); });
+  document.addEventListener("visibilitychange", function () { if (document.hidden) API.prefs(false); });
+  window.addEventListener("pagehide", function () { API.prefs(false); });
 })();
