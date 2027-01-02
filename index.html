@@ -5464,8 +5464,37 @@ function roomsTouch(V){
   const old = roomsGet().find(x=>x.code === S.code);
   roomsPut({code:S.code, name:S.name, pw:S.pw||"", role:S.role, kind:V.kind || (old&&old.kind) || ""});
 }
+/* a saved room counts only if its host is still publishing the encrypted "alive" message (it is cleared when the host leaves or drops) */
+function probeRoom(x){
+  return new Promise(async res=>{
+    let done = false, L = null;
+    const fin = v=>{ if (done) return; done = true; try{ L && L.end(true); }catch(e){} res(v); };
+    try{
+      if (!window.mqtt && !relayUrl()) return fin("unknown");
+      if (!brokerOf(x.code) && !relayUrl()) return fin("dead");
+      const key = await deriveKey(x.code, x.pw||"");
+      L = openLink(x.code, null, key, ()=>fin("dead"));
+      L.on("connect", ()=>{ L.subscribe(TOPIC+"/"+x.code+"/alive", {qos:0}); setTimeout(()=>fin("dead"), 3500); });
+      L.on("message", (t, p)=>{ try{ const m = p.toString(); if (!m) return fin("dead"); const d = JSON.parse(m); fin(Math.abs(Date.now() - d.t) < 900000 ? "live" : "dead"); }catch(e){} });
+      setTimeout(()=>fin("unknown"), 9000);
+    }catch(e){ fin("unknown"); }
+  });
+}
+async function roomsProbe(){
+  if (S.rpBusy || Date.now() - (S.rpT||0) < 20000) return;
+  const a = roomsGet(); if (!a.length) return;
+  S.rpBusy = true; S.rpT = Date.now(); const before_ = Object.keys(S.live||{}).sort().join();
+  try{
+    const rs = await Promise.all(a.map(probeRoom)); S.live = S.live || {}; 
+    a.forEach((x,i)=>{ if (rs[i] === "live") S.live[x.code] = 1; else { delete S.live[x.code]; if (rs[i] === "dead") roomsDrop(x.code); } });
+  }catch(e){}
+  S.rpBusy = false;
+  const ae = document.activeElement, typing = ae && ae.tagName === "INPUT";
+  if (!S.role && !S.setup && !typing && Object.keys(S.live||{}).sort().join() !== before_) render();
+}
 function roomsHomeHTML(){
-  const a = roomsGet(); if (!a.length) return "";
+  roomsProbe();
+  const a = roomsGet().filter(x=>S.live && S.live[x.code]); if (!a.length) return "";
   const ago = t => { const m = Math.max(1, Math.round((Date.now()-t)/60000)); return m < 60 ? m+" min ago" : Math.round(m/60)+" h ago"; };
   return `<div class="panel" id="rejoinbox"><h2 class="gname">↩ Quick Rejoin</h2><div class="note">${a.length>1?"Pick the room you want to go back to.":"Your game may still be running."}</div>
     ${a.map(x=>`<button class="btn gold" data-rj="${esc(x.code)}" style="margin-top:8px;text-align:left"><b>${esc((GAME_INFO[x.kind]||{}).name||"Room")}</b> · ${esc(x.code)} <small style="opacity:.8">· ${ago(x.ts)}</small></button>`).join("")}</div>`;
